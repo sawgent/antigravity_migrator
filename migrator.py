@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
 """
-Antigravity Taşıyıcı (Antigravity Migrator) v2.2.0
+Antigravity Taşıyıcı (Antigravity Migrator) v2.3.0
 Antigravity projelerini, eklentilerini (plugins), becerilerini (skills),
 kurallarını (rules), tekil konuşmaları (conversations & conversation_summaries.db),
 bilgi tabanını (knowledge), notları (annotations) ve artifact'ları (brain):
+- Windows ve macOS (Apple Silicon M1/M2/M3/M4) üzerinde yerel olarak çalışır,
 - Proje <-> Konuşma eşleştirmesiyle gösterir ve tekil konuşma seçimi sunar,
 - Yerel klasöre, tekil ZIP dosyasına veya doğrudan klasör yapısıyla Google Drive'a yedekler,
-- Gerçek %0-%100 ilerleme, canlı işlem günlüğü (log), arama/filtreleme ve sistem tepsisi
+- Gerçek %0-%100 ilerleme, canlı işlem günlüğü (log), arama/filtreleme ve arka plan
   zamanlanmış bulut yedekleme desteği sunar.
 """
 
@@ -15,6 +16,7 @@ import sys
 import json
 import time
 import shutil
+import getpass
 import zipfile
 import tempfile
 import datetime
@@ -23,10 +25,27 @@ import subprocess
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
-import pystray
+IS_MAC = (sys.platform == "darwin")
+IS_WIN = (sys.platform == "win32")
+UI_FONT = "SF Pro Text" if IS_MAC else "Segoe UI"
+MONO_FONT = "Menlo" if IS_MAC else "Consolas"
+
+try:
+    if not IS_MAC:
+        import pystray
+    else:
+        pystray = None
+except Exception:
+    pystray = None
+
 from PIL import Image, ImageDraw
 
-from gdrive_sync import GoogleDriveManager, get_embedded_client_secrets_path
+from gdrive_sync import (
+    GoogleDriveManager,
+    get_embedded_client_secrets_path,
+    get_app_base_dir,
+    get_macos_app_bundle_path
+)
 from db_helpers import (
     backup_sqlite_db,
     scan_conversations_metadata,
@@ -34,7 +53,7 @@ from db_helpers import (
     merge_conversation_summaries_db
 )
 
-APP_VERSION = "2.2.2"
+APP_VERSION = "2.3.0"
 
 SYSTEM_EXCLUDE_DIRS = {
     "bin", "builtin", "lib", "daemon", "cache", "sandbox",
@@ -52,7 +71,7 @@ SYSTEM_EXCLUDE_FILES = {
 
 def is_excluded_file(filename):
     low = filename.lower()
-    if low in SYSTEM_EXCLUDE_FILES:
+    if low in SYSTEM_EXCLUDE_FILES or low == ".ds_store" or filename.startswith("._"):
         return True
     if low.endswith(".db-wal") or low.endswith(".db-shm") or low.endswith(".lock"):
         return True
@@ -169,18 +188,44 @@ def zip_directory(src_dir, zip_path):
                 zf.write(abs_f, rel_f)
 
 
+def get_current_username():
+    try:
+        return getpass.getuser() or os.getenv("USERNAME") or os.getenv("USER") or "unknown"
+    except Exception:
+        return os.getenv("USERNAME") or os.getenv("USER") or "unknown"
+
+
+def open_in_file_manager(path):
+    if IS_WIN:
+        os.startfile(path)
+    elif IS_MAC:
+        subprocess.Popen(["open", path])
+    else:
+        subprocess.Popen(["xdg-open", path])
+
+
 def is_antigravity_running():
     try:
-        si = subprocess.STARTUPINFO()
-        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-        out = subprocess.check_output(
-            ["tasklist", "/FI", "IMAGENAME eq Antigravity.exe"],
-            startupinfo=si,
-            creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0,
-            text=True,
-            errors="ignore"
-        )
-        return "antigravity.exe" in out.lower()
+        if IS_WIN:
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            out = subprocess.check_output(
+                ["tasklist", "/FI", "IMAGENAME eq Antigravity.exe"],
+                startupinfo=si,
+                creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0,
+                text=True,
+                errors="ignore"
+            )
+            return "antigravity.exe" in out.lower()
+        else:
+            out = subprocess.check_output(["ps", "-axo", "comm"], text=True, errors="ignore")
+            for line in out.splitlines():
+                base = os.path.basename(line.strip()).lower()
+                if "migrator" in base:
+                    continue
+                if base in ("antigravity", "antigravity helper", "agy") or base.startswith("antigravity "):
+                    return True
+            return False
     except Exception:
         return False
 
@@ -291,14 +336,17 @@ class AntigravityMigratorApp(tk.Tk):
 
     def _set_style(self):
         style = ttk.Style(self)
-        try:
-            style.theme_use("vista")
-        except Exception:
-            pass
-        style.configure("TNotebook.Tab", font=("Segoe UI", 10, "bold"), padding=[14, 6])
-        style.configure("Header.TLabel", font=("Segoe UI", 11, "bold"))
-        style.configure("Action.TButton", font=("Segoe UI", 10, "bold"), padding=7)
-        style.configure("Status.TLabel", font=("Segoe UI", 9))
+        preferred = ("aqua", "clam") if IS_MAC else (("vista", "clam") if IS_WIN else ("clam",))
+        for theme in preferred:
+            try:
+                style.theme_use(theme)
+                break
+            except Exception:
+                continue
+        style.configure("TNotebook.Tab", font=(UI_FONT, 10, "bold"), padding=[14, 6])
+        style.configure("Header.TLabel", font=(UI_FONT, 11, "bold"))
+        style.configure("Action.TButton", font=(UI_FONT, 10, "bold"), padding=7)
+        style.configure("Status.TLabel", font=(UI_FONT, 9))
 
     # =========================================================================
     # CANLI İŞLEM GÜNLÜĞÜ (LOG)
@@ -336,9 +384,10 @@ class AntigravityMigratorApp(tk.Tk):
         self.context_menu.add_separator()
         self.context_menu.add_command(label="Tümünü Seç", command=self._ctx_select_all)
 
-        self.bind_class("Entry", "<Button-3>", self._show_context_menu)
-        self.bind_class("TEntry", "<Button-3>", self._show_context_menu)
-        self.bind_class("Text", "<Button-3>", self._show_context_menu)
+        events = ("<Button-2>", "<Control-Button-1>") if IS_MAC else ("<Button-3>",)
+        for cls_name in ("Entry", "TEntry", "Text"):
+            for ev in events:
+                self.bind_class(cls_name, ev, self._show_context_menu)
 
     def _show_context_menu(self, event):
         w = event.widget
@@ -406,23 +455,23 @@ class AntigravityMigratorApp(tk.Tk):
         top_row.pack(fill="x", padx=20, pady=(8, 1))
 
         title_lbl = tk.Label(top_row, text=f"Antigravity Taşıyıcı (Migrator)  v{APP_VERSION}",
-                             font=("Segoe UI", 14, "bold"), fg="#ffffff", bg="#0f172a")
+                             font=(UI_FONT, 14, "bold"), fg="#ffffff", bg="#0f172a")
         title_lbl.pack(side="left")
 
         self.btn_toggle_log = tk.Button(
-            top_row, text="📋 İşlem Günlüğünü Göster", font=("Segoe UI", 8, "bold"),
+            top_row, text="📋 İşlem Günlüğünü Göster", font=(UI_FONT, 8, "bold"),
             fg="#e2e8f0", bg="#1e293b", relief="groove", command=self._toggle_log_panel
         )
         self.btn_toggle_log.pack(side="right")
 
         subtitle_lbl = tk.Label(header_frame,
                                 text="Proje-konuşma eşleştirmeli yedekleme • Gerçek zamanlı ilerleme • Paralel Google Drive senkronizasyonu",
-                                font=("Segoe UI", 9), fg="#94a3b8", bg="#0f172a")
+                                font=(UI_FONT, 9), fg="#94a3b8", bg="#0f172a")
         subtitle_lbl.pack(anchor="w", padx=20)
 
         # Açılıp kapanabilen alt Log paneli (başlangıçta gizli)
         self.log_frame = ttk.LabelFrame(self, text=" 📋 Canlı İşlem Günlüğü (Log) ", padding=4)
-        self.log_text = tk.Text(self.log_frame, height=7, font=("Consolas", 8), bg="#0f172a", fg="#e2e8f0", state="disabled")
+        self.log_text = tk.Text(self.log_frame, height=7, font=(MONO_FONT, 8), bg="#0f172a", fg="#e2e8f0", state="disabled")
         log_sb = ttk.Scrollbar(self.log_frame, orient="vertical", command=self.log_text.yview)
         self.log_text.configure(yscrollcommand=log_sb.set)
         self.log_text.pack(side="left", fill="both", expand=True)
@@ -517,7 +566,7 @@ class AntigravityMigratorApp(tk.Tk):
         self.exp_search_var.trace_add("write", lambda *_: self._render_export_view())
         ttk.Entry(sel_btn_frame, textvariable=self.exp_search_var, width=22).pack(side="left", padx=2)
 
-        self.exp_summary_lbl = ttk.Label(sel_btn_frame, text="Henüz tarama yapılmadı.", font=("Segoe UI", 9, "italic"))
+        self.exp_summary_lbl = ttk.Label(sel_btn_frame, text="Henüz tarama yapılmadı.", font=(UI_FONT, 9, "italic"))
         self.exp_summary_lbl.pack(side="right", padx=6)
 
         canvas_container = ttk.Frame(items_group)
@@ -543,9 +592,31 @@ class AntigravityMigratorApp(tk.Tk):
 
     def _bind_mousewheel(self, canvas, frame):
         def _on_wheel(event):
-            canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
-        canvas.bind("<MouseWheel>", _on_wheel)
-        frame.bind("<MouseWheel>", _on_wheel)
+            if IS_MAC:
+                canvas.yview_scroll(int(-1 * event.delta), "units")
+            else:
+                canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+
+        def _on_linux_up(_event):
+            canvas.yview_scroll(-1, "units")
+
+        def _on_linux_down(_event):
+            canvas.yview_scroll(1, "units")
+
+        def _bind(_event):
+            canvas.bind_all("<MouseWheel>", _on_wheel)
+            if not IS_MAC and not IS_WIN:
+                canvas.bind_all("<Button-4>", _on_linux_up)
+                canvas.bind_all("<Button-5>", _on_linux_down)
+
+        def _unbind(_event):
+            canvas.unbind_all("<MouseWheel>")
+            if not IS_MAC and not IS_WIN:
+                canvas.unbind_all("<Button-4>")
+                canvas.unbind_all("<Button-5>")
+
+        canvas.bind("<Enter>", _bind)
+        canvas.bind("<Leave>", _unbind)
 
     def _browse_exp_gemini(self):
         d = filedialog.askdirectory(title="Antigravity .gemini Klasörünü Seçin", initialdir=self.exp_gemini_var.get())
@@ -924,8 +995,8 @@ class AntigravityMigratorApp(tk.Tk):
         group_header = tk.Frame(parent, bg="#e2e8f0", bd=1, relief="solid")
         group_header.pack(fill="x", padx=4, pady=(10, 2))
 
-        tk.Label(group_header, text=group_title, font=("Segoe UI", 10, "bold"), fg="#1e293b", bg="#e2e8f0").pack(side="left", padx=8, pady=4)
-        tk.Label(group_header, text=f"({len(items)} öğe - {format_size(total_group_size)})", font=("Segoe UI", 9), fg="#475569", bg="#e2e8f0").pack(side="left", padx=4)
+        tk.Label(group_header, text=group_title, font=(UI_FONT, 10, "bold"), fg="#1e293b", bg="#e2e8f0").pack(side="left", padx=8, pady=4)
+        tk.Label(group_header, text=f"({len(items)} öğe - {format_size(total_group_size)})", font=(UI_FONT, 9), fg="#475569", bg="#e2e8f0").pack(side="left", padx=4)
 
         btn_box = tk.Frame(group_header, bg="#e2e8f0")
         btn_box.pack(side="right", padx=6)
@@ -934,10 +1005,10 @@ class AntigravityMigratorApp(tk.Tk):
 
         if extra_btn:
             eb_text, eb_cmd = extra_btn
-            tk.Button(btn_box, text=eb_text, font=("Segoe UI", 8, "bold"), fg="#0369a1", bg="#e0f2fe", relief="groove", command=eb_cmd).pack(side="left", padx=4, pady=2)
+            tk.Button(btn_box, text=eb_text, font=(UI_FONT, 8, "bold"), fg="#0369a1", bg="#e0f2fe", relief="groove", command=eb_cmd).pack(side="left", padx=4, pady=2)
 
-        tk.Button(btn_box, text="Tümünü Seç", font=("Segoe UI", 8), bg="#ffffff", relief="groove", command=lambda: cb_cmd(True)).pack(side="left", padx=2, pady=2)
-        tk.Button(btn_box, text="Kaldır", font=("Segoe UI", 8), bg="#ffffff", relief="groove", command=lambda: cb_cmd(False)).pack(side="left", padx=2, pady=2)
+        tk.Button(btn_box, text="Tümünü Seç", font=(UI_FONT, 8), bg="#ffffff", relief="groove", command=lambda: cb_cmd(True)).pack(side="left", padx=2, pady=2)
+        tk.Button(btn_box, text="Kaldır", font=(UI_FONT, 8), bg="#ffffff", relief="groove", command=lambda: cb_cmd(False)).pack(side="left", padx=2, pady=2)
 
         items_card = tk.Frame(parent, bg="#ffffff", bd=1, relief="groove")
         items_card.pack(fill="x", padx=4, pady=(0, 4))
@@ -953,7 +1024,7 @@ class AntigravityMigratorApp(tk.Tk):
             text_frame = tk.Frame(row_frame, bg=row_bg)
             text_frame.pack(side="left", fill="x", expand=True)
 
-            tk.Label(text_frame, text=item["name"], font=("Segoe UI", 9, "bold"), fg="#0f172a", bg=row_bg, anchor="w").pack(anchor="w")
+            tk.Label(text_frame, text=item["name"], font=(UI_FONT, 9, "bold"), fg="#0f172a", bg=row_bg, anchor="w").pack(anchor="w")
 
             desc_parts = []
             if item.get("desc"):
@@ -966,21 +1037,21 @@ class AntigravityMigratorApp(tk.Tk):
             if desc_parts:
                 desc_text = "  |  ".join(desc_parts)
                 desc_color = item.get("compare_color") or item.get("match_color") or "#64748b"
-                tk.Label(text_frame, text=desc_text, font=("Segoe UI", 8), fg=desc_color, bg=row_bg, anchor="w").pack(anchor="w")
+                tk.Label(text_frame, text=desc_text, font=(UI_FONT, 8), fg=desc_color, bg=row_bg, anchor="w").pack(anchor="w")
 
             right_box = tk.Frame(row_frame, bg=row_bg)
             right_box.pack(side="right", padx=6)
 
             if item.get("deletable"):
                 del_cmd = (lambda it=item: self._delete_export_project(it)) if is_export else (lambda it=item: self._delete_import_project(it))
-                tk.Button(right_box, text="🗑️ Sil", font=("Segoe UI", 8), fg="#dc2626", bg="#fef2f2", relief="groove", command=del_cmd).pack(side="right", padx=(8, 2))
+                tk.Button(right_box, text="🗑️ Sil", font=(UI_FONT, 8), fg="#dc2626", bg="#fef2f2", relief="groove", command=del_cmd).pack(side="right", padx=(8, 2))
 
             meta_box = tk.Frame(right_box, bg=row_bg)
             meta_box.pack(side="right", padx=4)
 
-            tk.Label(meta_box, text=format_size(item["size"]), font=("Segoe UI", 9, "bold"), fg="#334155", bg=row_bg, anchor="e").pack(anchor="e")
+            tk.Label(meta_box, text=format_size(item["size"]), font=(UI_FONT, 9, "bold"), fg="#334155", bg=row_bg, anchor="e").pack(anchor="e")
             date_str = format_timestamp(item.get("last_modified", 0))
-            tk.Label(meta_box, text=f"🕒 {date_str}", font=("Segoe UI", 8), fg="#475569", bg=row_bg, anchor="e").pack(anchor="e")
+            tk.Label(meta_box, text=f"🕒 {date_str}", font=(UI_FONT, 8), fg="#475569", bg=row_bg, anchor="e").pack(anchor="e")
 
     def _package_single_item_to_dir(self, item, dest_dir, skip_heavy=False, progress_cb=None):
         itype = item["type"]
@@ -1154,35 +1225,22 @@ class AntigravityMigratorApp(tk.Tk):
                 "app_version": APP_VERSION,
                 "tool": "Antigravity Migrator",
                 "created_at": datetime.datetime.now().isoformat(),
-                "created_by_user": os.getenv("USERNAME", "unknown"),
+                "created_by_user": get_current_username(),
                 "items": manifest_items
             }
             with open(os.path.join(work_dir, "backup_manifest.json"), "w", encoding="utf-8") as f:
                 json.dump(manifest, f, ensure_ascii=False, indent=2)
-
-            self_exe_path = sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__)
-            dest_exe_name = f"AntigravityMigrator_v{APP_VERSION}.exe" if self_exe_path.lower().endswith(".exe") else f"AntigravityMigrator_v{APP_VERSION}.py"
 
             if compress_zip:
                 self._update_status("Yedek tek bir ZIP dosyasına sıkıştırılıyor...")
                 zip_target = dest_dir if dest_dir.lower().endswith(".zip") else f"{dest_dir}.zip"
                 zip_directory(work_dir, zip_target)
                 parent_of_zip = os.path.dirname(os.path.abspath(zip_target))
-                dest_self_path = os.path.join(parent_of_zip, dest_exe_name)
-                try:
-                    if os.path.abspath(self_exe_path) != os.path.abspath(dest_self_path):
-                        shutil.copy2(self_exe_path, dest_self_path)
-                except Exception:
-                    pass
+                self._copy_self_to_dir(parent_of_zip)
                 final_target = zip_target
             else:
                 self._update_status("Uygulamanın bir kopyası yedek klasörüne ekleniyor...")
-                dest_self_path = os.path.join(work_dir, dest_exe_name)
-                try:
-                    if os.path.abspath(self_exe_path) != os.path.abspath(dest_self_path):
-                        shutil.copy2(self_exe_path, dest_self_path)
-                except Exception:
-                    pass
+                self._copy_self_to_dir(work_dir)
                 final_target = work_dir
 
             elapsed = time.time() - t_start
@@ -1196,6 +1254,25 @@ class AntigravityMigratorApp(tk.Tk):
         finally:
             if temp_stage and os.path.exists(temp_stage):
                 shutil.rmtree(temp_stage, ignore_errors=True)
+
+    def _copy_self_to_dir(self, target_dir):
+        """Uygulamanın (.exe, macOS .app veya .py) bir kopyasını hedef dizine bırakır."""
+        try:
+            os.makedirs(target_dir, exist_ok=True)
+            if IS_MAC and getattr(sys, "frozen", False):
+                app_bundle = get_macos_app_bundle_path()
+                if app_bundle and os.path.isdir(app_bundle):
+                    dest_app = os.path.join(target_dir, f"AntigravityMigrator_v{APP_VERSION}.app")
+                    if os.path.abspath(app_bundle) != os.path.abspath(dest_app):
+                        shutil.copytree(app_bundle, dest_app, symlinks=True, dirs_exist_ok=True)
+                    return
+            self_path = sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__)
+            ext = ".exe" if self_path.lower().endswith(".exe") else ".py"
+            dest_self_path = os.path.join(target_dir, f"AntigravityMigrator_v{APP_VERSION}{ext}")
+            if os.path.abspath(self_path) != os.path.abspath(dest_self_path):
+                shutil.copy2(self_path, dest_self_path)
+        except Exception as e:
+            self.log(f"Uyarı: Uygulama kopyası eklenemedi ({e})")
 
     def _update_status(self, text):
         self.after(0, lambda t=text: self.exp_status_lbl.config(text=t))
@@ -1216,7 +1293,7 @@ class AntigravityMigratorApp(tk.Tk):
         if messagebox.askyesno("Yedekleme Başarılı", msg):
             try:
                 open_target = os.path.dirname(final_target) if is_zip else final_target
-                os.startfile(open_target)
+                open_in_file_manager(open_target)
             except Exception:
                 pass
 
@@ -1302,7 +1379,7 @@ class AntigravityMigratorApp(tk.Tk):
         tk.Label(
             dlg,
             text="Aşağıda yerel bilgisayarınızdaki öğeler ile Google Drive'daki yedeklerin son güncelleme tarihleri karşılaştırılmıştır:",
-            font=("Segoe UI", 9, "bold"), fg="#1e293b", pady=10, padx=12, anchor="w"
+            font=(UI_FONT, 9, "bold"), fg="#1e293b", pady=10, padx=12, anchor="w"
         ).pack(fill="x")
 
         list_frame = ttk.Frame(dlg, padding=8)
@@ -1320,11 +1397,11 @@ class AntigravityMigratorApp(tk.Tk):
 
         hdr = tk.Frame(inner, bg="#e2e8f0")
         hdr.pack(fill="x", pady=(0, 4))
-        tk.Label(hdr, text="Seç", width=5, font=("Segoe UI", 9, "bold"), bg="#e2e8f0").pack(side="left", padx=4)
-        tk.Label(hdr, text="Proje / Öğe", width=30, anchor="w", font=("Segoe UI", 9, "bold"), bg="#e2e8f0").pack(side="left", padx=4)
-        tk.Label(hdr, text="Yerel Tarih", width=16, anchor="w", font=("Segoe UI", 9, "bold"), bg="#e2e8f0").pack(side="left", padx=4)
-        tk.Label(hdr, text="Bulut Tarih", width=16, anchor="w", font=("Segoe UI", 9, "bold"), bg="#e2e8f0").pack(side="left", padx=4)
-        tk.Label(hdr, text="Güncellik Durumu", anchor="w", font=("Segoe UI", 9, "bold"), bg="#e2e8f0").pack(side="left", padx=4, fill="x", expand=True)
+        tk.Label(hdr, text="Seç", width=5, font=(UI_FONT, 9, "bold"), bg="#e2e8f0").pack(side="left", padx=4)
+        tk.Label(hdr, text="Proje / Öğe", width=30, anchor="w", font=(UI_FONT, 9, "bold"), bg="#e2e8f0").pack(side="left", padx=4)
+        tk.Label(hdr, text="Yerel Tarih", width=16, anchor="w", font=(UI_FONT, 9, "bold"), bg="#e2e8f0").pack(side="left", padx=4)
+        tk.Label(hdr, text="Bulut Tarih", width=16, anchor="w", font=(UI_FONT, 9, "bold"), bg="#e2e8f0").pack(side="left", padx=4)
+        tk.Label(hdr, text="Güncellik Durumu", anchor="w", font=(UI_FONT, 9, "bold"), bg="#e2e8f0").pack(side="left", padx=4, fill="x", expand=True)
 
         sync_choices = []
         for idx, item in enumerate(candidates):
@@ -1358,10 +1435,10 @@ class AntigravityMigratorApp(tk.Tk):
             row.pack(fill="x", pady=2)
 
             ttk.Checkbutton(row, variable=var).pack(side="left", padx=(10, 12))
-            tk.Label(row, text=item["name"][:34], width=30, anchor="w", font=("Segoe UI", 9), bg=rbg).pack(side="left", padx=4)
-            tk.Label(row, text=format_timestamp(local_ts), width=16, anchor="w", font=("Segoe UI", 8), bg=rbg).pack(side="left", padx=4)
-            tk.Label(row, text=format_timestamp(cloud_ts) if c_info else "-", width=16, anchor="w", font=("Segoe UI", 8), bg=rbg).pack(side="left", padx=4)
-            tk.Label(row, text=status_txt, anchor="w", font=("Segoe UI", 8, "bold"), fg=status_clr, bg=rbg).pack(side="left", padx=4, fill="x", expand=True)
+            tk.Label(row, text=item["name"][:34], width=30, anchor="w", font=(UI_FONT, 9), bg=rbg).pack(side="left", padx=4)
+            tk.Label(row, text=format_timestamp(local_ts), width=16, anchor="w", font=(UI_FONT, 8), bg=rbg).pack(side="left", padx=4)
+            tk.Label(row, text=format_timestamp(cloud_ts) if c_info else "-", width=16, anchor="w", font=(UI_FONT, 8), bg=rbg).pack(side="left", padx=4)
+            tk.Label(row, text=status_txt, anchor="w", font=(UI_FONT, 8, "bold"), fg=status_clr, bg=rbg).pack(side="left", padx=4, fill="x", expand=True)
 
         bot = ttk.Frame(dlg, padding=10)
         bot.pack(fill="x")
@@ -1466,7 +1543,7 @@ class AntigravityMigratorApp(tk.Tk):
 
             cloud_manifest["app_version"] = APP_VERSION
             cloud_manifest["updated_at"] = datetime.datetime.now().isoformat()
-            cloud_manifest["updated_by_user"] = os.getenv("USERNAME", "unknown")
+            cloud_manifest["updated_by_user"] = get_current_username()
             if not silent:
                 self._update_status("Bulut manifest dosyası güncelleniyor...")
             self.gdrive.save_cloud_manifest(folder_id, cloud_manifest, temp_root)
@@ -1555,7 +1632,7 @@ class AntigravityMigratorApp(tk.Tk):
         self.imp_search_var.trace_add("write", lambda *_: self._render_import_view())
         ttk.Entry(sel_btn_frame, textvariable=self.imp_search_var, width=22).pack(side="left", padx=2)
 
-        self.imp_summary_lbl = ttk.Label(sel_btn_frame, text="Kaynak seçip tarama yapın.", font=("Segoe UI", 9, "italic"))
+        self.imp_summary_lbl = ttk.Label(sel_btn_frame, text="Kaynak seçip tarama yapın.", font=(UI_FONT, 9, "italic"))
         self.imp_summary_lbl.pack(side="right", padx=6)
 
         canvas_container = ttk.Frame(items_group)
@@ -1726,7 +1803,7 @@ class AntigravityMigratorApp(tk.Tk):
                 for entry in os.listdir(src_path):
                     full_p = os.path.join(src_path, entry)
                     low = entry.lower()
-                    if low == "backup_manifest.json" or (low.startswith("antigravitymigrator") and (low.endswith(".exe") or low.endswith(".py"))):
+                    if low == "backup_manifest.json" or (low.startswith("antigravitymigrator") and (low.endswith(".exe") or low.endswith(".py") or low.endswith(".app"))):
                         continue
                     if os.path.isdir(full_p):
                         sz, mtime = get_dir_stats(full_p)
@@ -2067,7 +2144,7 @@ class AntigravityMigratorApp(tk.Tk):
         drive_group = ttk.LabelFrame(container, text=" ☁️ Google Drive Bulut Yedeği Hesap Ayarları ", padding=12)
         drive_group.pack(fill="x", pady=(0, 12))
 
-        self.gdrive_status_lbl = ttk.Label(drive_group, text="Durum: Kontrol ediliyor...", font=("Segoe UI", 10, "bold"))
+        self.gdrive_status_lbl = ttk.Label(drive_group, text="Durum: Kontrol ediliyor...", font=(UI_FONT, 10, "bold"))
         self.gdrive_status_lbl.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 6))
 
         has_auto_secrets = bool(get_embedded_client_secrets_path())
@@ -2120,10 +2197,15 @@ class AntigravityMigratorApp(tk.Tk):
         sched_group = ttk.LabelFrame(container, text=" ⏰ Otomatik Zamanlanmış Bulut Yedeği & Sistem Tepsisi ", padding=12)
         sched_group.pack(fill="x", pady=(0, 12))
 
+        tray_label = (
+            "Pencere kapatıldığında Dock'a küçültülerek arka planda çalış ve otomatik yedekle"
+            if IS_MAC or pystray is None
+            else "Pencere kapatıldığında Sistem Tepsisi'nde (saatin yanında) arka planda çalış ve otomatik yedekle"
+        )
         self.set_auto_tray_var = tk.BooleanVar(value=self.settings.get("auto_cloud_tray", False))
         ttk.Checkbutton(
             sched_group,
-            text="Pencere kapatıldığında Sistem Tepsisi'nde (saatin yanında) arka planda çalış ve otomatik yedekle",
+            text=tray_label,
             variable=self.set_auto_tray_var,
             command=self._save_settings
         ).pack(anchor="w", pady=(0, 6))
@@ -2232,6 +2314,11 @@ class AntigravityMigratorApp(tk.Tk):
             self._quit_app()
 
     def _minimize_to_tray(self):
+        if IS_MAC or pystray is None:
+            # macOS'ta AppKit ana iş parçacığı kısıtı nedeniyle pystray yerine Dock'a küçült
+            self.iconify()
+            self.log("Uygulama arka planda çalışmaya devam etmek üzere Dock'a küçültüldü.")
+            return
         self.withdraw()
         if self.tray_icon is None:
             menu = pystray.Menu(
@@ -2305,7 +2392,7 @@ class AntigravityMigratorApp(tk.Tk):
     # OTOMATİK ALGILAMA
     # =========================================================================
     def check_auto_detect_backup(self):
-        current_dir = os.path.dirname(os.path.abspath(sys.argv[0]))
+        current_dir = get_app_base_dir()
         manifest_here = os.path.join(current_dir, "backup_manifest.json")
 
         detected_backup = None

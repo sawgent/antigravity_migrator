@@ -1,0 +1,228 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (ör. v2.3.0)"
+        required: true
+        default: "v2.3.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: Build macOS (Apple Silicon arm64)
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set release tag
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "arch=$(uname -m)" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Verify architecture and tkinter
+        shell: bash
+        run: |
+          uname -a
+          python --version
+          python -c "import tkinter as tk; print('tkinter version:', tk.TkVersion)"
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Generate macOS AppIcon.icns
+        shell: bash
+        run: |
+          mkdir -p build/AppIcon.iconset
+          python - <<'PY'
+          from PIL import Image, ImageDraw
+
+          base = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+          draw = ImageDraw.Draw(base)
+          draw.rounded_rectangle([64, 64, 960, 960], radius=220, fill=(15, 23, 42, 255))
+          draw.rounded_rectangle([120, 120, 904, 904], radius=180, fill=(30, 64, 175, 255))
+          draw.polygon(
+              [(512, 224), (288, 768), (416, 768), (512, 500), (608, 768), (736, 768)],
+              fill=(255, 255, 255, 255),
+          )
+
+          for sz in (16, 32, 128, 256, 512):
+              base.resize((sz, sz), Image.LANCZOS).save(f"build/AppIcon.iconset/icon_{sz}x{sz}.png")
+              base.resize((sz * 2, sz * 2), Image.LANCZOS).save(f"build/AppIcon.iconset/icon_{sz}x{sz}@2x.png")
+          PY
+          iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns
+
+      - name: Build macOS .app bundle with PyInstaller
+        shell: bash
+        run: |
+          pyinstaller \
+            --windowed \
+            --onedir \
+            --noconfirm \
+            --name "AntigravityMigrator" \
+            --icon "build/AppIcon.icns" \
+            --osx-bundle-identifier "com.sawgent.antigravitymigrator" \
+            --workpath "build/pyi" \
+            --specpath "build/pyi" \
+            --distpath "dist" \
+            migrator.py
+          lipo -archs "dist/AntigravityMigrator.app/Contents/MacOS/AntigravityMigrator"
+          codesign --force --deep --sign - "dist/AntigravityMigrator.app"
+
+      - name: Package macOS DMG and ZIP
+        shell: bash
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          mkdir -p dmg_stage release_out
+          cp -R "dist/AntigravityMigrator.app" "dmg_stage/AntigravityMigrator.app"
+          ln -s /Applications dmg_stage/Applications
+
+          DMG_NAME="AntigravityMigrator_${TAG}_macOS_AppleSilicon.dmg"
+          ZIP_NAME="AntigravityMigrator_${TAG}_macOS_AppleSilicon.zip"
+
+          hdiutil create \
+            -volname "Antigravity Migrator ${TAG}" \
+            -srcfolder dmg_stage \
+            -ov \
+            -format UDZO \
+            "release_out/${DMG_NAME}"
+
+          ditto -c -k --sequesterRsrc --keepParent "dist/AntigravityMigrator.app" "release_out/${ZIP_NAME}"
+          ls -lh release_out/
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-artifacts
+          path: release_out/*
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows (x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set release tag
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ github.event.inputs.tag }}"
+          } else {
+            $tag = "${{ github.ref_name }}"
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Setup Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Build Windows EXE with PyInstaller
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $name = "AntigravityMigrator_${tag}_Windows"
+          pyinstaller --onefile --noconsole --name $name --version-file "version_info.txt" migrator.py
+          Get-Item "dist\$name.exe" | Select-Object Name, Length
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-artifacts
+          path: dist/*.exe
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set release tag
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release_assets
+          merge-multiple: true
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          ls -lh release_assets/
+
+          cat > /tmp/release_notes.md <<EOF
+          ## Antigravity Migrator ${TAG}
+
+          Bu sürüm hem **Windows (x64)** hem de **macOS (Apple Silicon M1/M2/M3/M4 - arm64)** için yerel olarak derlenmiş paketler içerir.
+
+          ### İndirme Seçenekleri
+          - **macOS (Apple Silicon / M1-M4):** \`AntigravityMigrator_${TAG}_macOS_AppleSilicon.dmg\` (veya \`.zip\`)
+          - **Windows (x64):** \`AntigravityMigrator_${TAG}_Windows.exe\`
+
+          ### macOS İlk Açılış Notu (Gatekeeper)
+          Uygulama açık kaynaklı olduğu için ad-hoc imzalıdır. İlk açılışta macOS *"açılamıyor / doğrulanamıyor"* uyarısı gösterirse \`AntigravityMigrator.app\` uygulamasını **Applications** klasörüne sürükledikten sonra Terminal'de şu komutu bir kez çalıştırmanız yeterlidir:
+          \`\`\`bash
+          xattr -cr /Applications/AntigravityMigrator.app
+          \`\`\`
+
+          ### Öne Çıkan Yenilikler (${TAG})
+          - **macOS (Apple Silicon M1/M2/M3/M4) Yerel Desteği:** Native arm64 \`.app\`, \`.dmg\` ve \`.zip\` paketleri; macOS \`aqua\` teması, \`SF Pro Text\` / \`Menlo\` yazı tipleri, macOS trackpad kaydırma ve sağ tık/Control-tık bağlam menüleri.
+          - **Platform Bağımsız Çalışma:** \`open\` (Finder) entegrasyonu, \`ps\` tabanlı Antigravity süreç kontrolü, \`getpass\` kullanıcı adı tespiti, \`.DS_Store\` / \`._*\` filtreleme, macOS \`.app\` kendisini kopyalama ve AppKit uyumlu Dock küçültme.
+          - **Otomatik GitHub Actions Derlemesi:** Yeni \`v*\` etiketlerinde macOS (Apple Silicon) ve Windows paketleri otomatik olarak derlenip Release'e eklenir.
+          - **Güvenlik:** Yayınlanan paketlerin hiçbirinde gömülü kişisel bilgi veya \`client_secrets.json\` bulunmaz. Google Drive yedekleme için kendi OAuth JSON dosyanızı **Ayarlar & Bulut** sekmesinden seçebilir veya uygulama/EXE yanına bırakabilirsiniz.
+
+          Tüm değişiklikler için: \`CHANGELOG.md\`
+          EOF
+
+          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release_assets/* --repo "${GITHUB_REPOSITORY}" --clobber
+            gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --title "Antigravity Migrator ${TAG}" --notes-file /tmp/release_notes.md --latest
+          else
+            gh release create "${TAG}" release_assets/* --repo "${GITHUB_REPOSITORY}" --title "Antigravity Migrator ${TAG}" --notes-file /tmp/release_notes.md --latest
+          fi

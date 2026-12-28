@@ -8,6 +8,8 @@ build/
 dist/
 *.spec
 *.exe
+*.dmg
+*.app/
 
 # Geçici yedekler ve yerel test klasörleri
 Antigravity_Yedek*

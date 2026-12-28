@@ -30,12 +30,36 @@ UPLOAD_CHUNK_SIZE = 4 * 1024 * 1024    # 4 MB
 MAX_WORKERS = 8
 
 
+def get_macos_app_bundle_path():
+    """macOS üzerinde frozen .app paketi içindeyse .app klasörünün yolunu döndürür."""
+    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+        return ""
+    cur = os.path.abspath(sys.executable)
+    while True:
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            return ""
+        if cur.lower().endswith(".app"):
+            return cur
+        cur = parent
+
+
+def get_app_base_dir():
+    """EXE'nin, macOS .app paketinin veya kaynak betiğin bulunduğu dizini döndürür."""
+    if getattr(sys, "frozen", False):
+        app_bundle = get_macos_app_bundle_path()
+        if app_bundle:
+            return os.path.dirname(app_bundle)
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.abspath(__file__))
+
+
 def get_embedded_client_secrets_path():
     candidates = []
     if getattr(sys, "frozen", False):
         if hasattr(sys, "_MEIPASS"):
             candidates.append(os.path.join(sys._MEIPASS, "client_secrets.json"))
-        candidates.append(os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "client_secrets.json"))
+        candidates.append(os.path.join(get_app_base_dir(), "client_secrets.json"))
     base_dir = os.path.dirname(os.path.abspath(__file__))
     candidates.append(os.path.join(base_dir, "client_secrets.json"))
     candidates.append(os.path.join(os.path.expanduser("~"), ".gemini", "client_secrets.json"))

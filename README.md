@@ -1,31 +1,33 @@
 # 🚀 Antigravity Migrator (Antigravity Taşıyıcı)
 
-[![Version](https://img.shields.io/badge/version-v2.2.2-blue.svg)](https://github.com/sawgent/antigravity_migrator/releases/latest)
+[![Version](https://img.shields.io/badge/version-v2.3.0-blue.svg)](https://github.com/sawgent/antigravity_migrator/releases/latest)
 [![Python Version](https://img.shields.io/badge/python-3.10%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
-[![Platform](https://img.shields.io/badge/platform-Windows-0078D6.svg?logo=windows&logoColor=white)](https://github.com/sawgent/antigravity_migrator/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20(Apple%20Silicon)-0078D6.svg)](https://github.com/sawgent/antigravity_migrator/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**Antigravity Migrator**, Google Antigravity üzerinde geliştirdiğiniz projeleri, konuşma geçmişinizi ve SQLite veritabanlarınızı, özel becerilerinizi (skills), eklentilerinizi (plugins), kurallarınızı (rules) ve bilgi tabanınızı yeni bir bilgisayara veya Google Drive bulut hesabınıza **güvenle, sürüm çakışması yaşamadan ve kayıpsız** aktarmanızı sağlayan açık kaynaklı masaüstü yardımcı aracıdır.
+**Antigravity Migrator**, Google Antigravity üzerinde geliştirdiğiniz projeleri, konuşma geçmişinizi ve SQLite veritabanlarınızı, özel becerilerinizi (skills), eklentilerinizi (plugins), kurallarınızı (rules) ve bilgi tabanınızı **Windows ve macOS (Apple Silicon M1/M2/M3/M4)** bilgisayarlar arasında veya Google Drive bulut hesabınıza **güvenle, sürüm çakışması yaşamadan ve kayıpsız** aktarmanızı sağlayan açık kaynaklı masaüstü yardımcı aracıdır.
 
-> **Hazır Çalıştırılabilir Sürüm:** Kurulum gerektirmeyen tek dosyalık `AntigravityMigrator_v2.2.2.exe` sürümünü [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından indirebilirsiniz.
+> **Hazır Çalıştırılabilir Sürümler:** Kurulum gerektirmeyen **Windows (`.exe`)** ve **macOS Apple Silicon (`.dmg` / `.zip`)** paketlerini [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından indirebilirsiniz.
 
 ---
 
 ## ❓ Neden `.gemini` Klasörünü Komple Kopyalamamalıyız?
 
-Yeni bilgisayara geçerken `C:\Users\<Kullanıcı>\.gemini` klasörünü doğrudan kopyalamak aşağıdaki ciddi sorunlara yol açar:
+Yeni bilgisayara (özellikle Windows ↔ macOS geçişlerinde) `~/.gemini` klasörünü doğrudan kopyalamak aşağıdaki ciddi sorunlara yol açar:
 
-1. **Sürüme Özel İkili Dosyalar (Binaries):** `.gemini` altındaki `bin/`, `builtin/`, `lib/` ve `sandbox/` klasörleri o anki Antigravity sürümüne özel çalıştırılabilir dosyaları ve kütüphaneleri barındırır. Yeni sürüme eski ikili dosyaları yapıştırmak uygulamanın çökmesine yol açabilir.
-2. **Kullanıcı Adı ve Mutlak Yollar:** Bazı yapılandırma ve geçici dosyalarda `C:\Users\<EskiKullanıcı>\...` şeklinde mutlak yollar tutulur. Kullanıcı adı veya dizin değiştiğinde bağlantılar kopar.
-3. **Kilit ve Durum Dosyaları (Runtime Locks / WAL):** `daemon/`, `cache/`, `*.db-wal`, `*.db-shm` ve `*.lock` gibi çalışma anına ait geçici dosyalar yeni sistemde veritabanı kilitlenme hatalarına sebep olur.
+1. **Sürüme ve İşletim Sistemine Özel İkili Dosyalar:** `.gemini` altındaki `bin/`, `builtin/`, `lib/` ve `sandbox/` klasörleri o anki Antigravity sürümüne ve işletim sistemine özel çalıştırılabilir dosyaları barındırır.
+2. **Kullanıcı Adı ve Mutlak Yollar:** Bazı yapılandırma ve geçici dosyalarda `C:\Users\<EskiKullanıcı>\...` veya `/Users/<EskiKullanıcı>/...` şeklinde mutlak yollar tutulur.
+3. **Kilit ve Durum Dosyaları (Runtime Locks / WAL):** `daemon/`, `cache/`, `*.db-wal`, `*.db-shm`, `*.lock`, `.DS_Store` ve `._*` gibi geçici/sistem dosyaları çakışma ve veritabanı kilitlenme hatalarına sebep olur.
 4. **Cihaz Kimliği (`installation_id`):** Antigravity her cihaza özgü benzersiz bir kimlik üretir; bunun taşınmaması gerekir.
 
 **Antigravity Migrator**, bu riskli sistem dosyalarını otomatik olarak filtreler ve yalnızca kullanıcı çalışmalarını (projeler, konuşma veritabanları, saf yapılandırma, bilgi tabanı, notlar ve artifact'lar) paketleyerek temiz bir aktarım sağlar.
 
 ---
 
-## ✨ Öne Çıkan Özellikler (`v2.2.2`)
+## ✨ Öne Çıkan Özellikler (`v2.3.0`)
 
+- **🪟 + 🍎 Çapraz Platform (Windows & macOS Apple Silicon):**
+  - Windows `x64` ve macOS `arm64` (M1 / M2 / M3 / M4) için yerel arayüz, doğal dosya yöneticisi (`Explorer` / `Finder`), trackpad/mouse kaydırma, sağ tık (`Control-tık`) menüsü ve macOS `.app` otomatik kopyalama/algılama.
 - **🔗 Proje ↔ Konuşma Eşleştirmesi & Tekil Konuşma Seçimi:**
   - `conversation_summaries.db` ve FTS5 arama indeksi (`conversations_fts`) taranarak proje klasörleriyle ilgili sohbetler otomatik eşleştirilir.
   - Her proje satırında ilişkili konuşma bilgisi, her konuşma satırında ise ilişkili proje etiketi gösterilir.
@@ -48,43 +50,38 @@ Yeni bilgisayara geçerken `C:\Users\<Kullanıcı>\.gemini` klasörünü doğrud
   - Çok parçalı `brain` ve `config` klasörleri hızlı paketlenirken, projeler ve konuşma verileri doğrudan okunabilir klasör yapısıyla Drive'a yüklenir.
   - Buluta yüklemeden önce proje bazlı **Yerel vs Bulut tarih karşılaştırması** ekranı açılır ve onayınızla işlem başlar.
   - `.venv`, `node_modules`, `build`, `dist`, `.git` gibi ağır geliştirici klasörlerini atlama seçeneği varsayılan olarak aktiftir.
-- **⏰ Sistem Tepsisi (System Tray) & Otomatik Zamanlanmış Bulut Yedeği:**
-  - **Ayarlar & Bulut** sekmesinden etkinleştirildiğinde uygulama saatin yanında arka planda çalışır ve seçilen aralıkta (`6 / 12 / 24 / 48` saat) güncellenen öğeleri otomatik Google Drive'a yedekler.
-- **🔍 Otomatik Yedek Algılama & Sürüm Damgalı EXE:**
-  - Yedek klasörüne ve ZIP yanına programın `AntigravityMigrator_v2.2.2.exe` kopyası bırakılır; yeni bilgisayarda çalıştırıldığında yanındaki yedeği otomatik algılar.
-  - Tüm metin ve yol alanlarında standart sağ tık menüsü (*Kes, Kopyala, Yapıştır, Tümünü Seç*) etkindir.
+- **⏰ Arka Plan Zamanlanmış Bulut Yedeği:**
+  - Windows'ta **Sistem Tepsisi (System Tray)**, macOS'ta **Dock'a küçültme** üzerinden arka planda çalışıp seçilen aralıkta (`6 / 12 / 24 / 48` saat) güncellenen öğeleri otomatik Google Drive'a yedekler.
 
 ---
 
-## 🖥️ Kullanım Kılavuzu
+## 🖥️ Kurulum ve Kullanım Kılavuzu
 
-### 1. Hazır EXE'yi İndirme
-[**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.2.2.exe` dosyasını indirip doğrudan çalıştırabilirsiniz (Python kurulumu gerekmez).
+### Windows (x64)
+1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.3.0_Windows.exe` dosyasını indirip çalıştırın.
+2. Yedeklemek için **Dışa Aktar (Yedekle)**, geri yüklemek için **İçe Aktar (Geri Yükle)** sekmesini kullanın.
 
-### 2. Dışa Aktarma (Yedekleme)
-1. **Dışa Aktar (Yedekle)** sekmesinde `.gemini` kök klasörünü ve hedef yedek klasörünü kontrol edin.
-2. **"🔍 Projeleri ve Konuşmaları Tara"** butonuna basın.
-3. Taşımak istediğiniz projeleri, ilişkili konuşmaları ve sistem verilerini seçin.
-   - İsterseniz **"📦 Tek bir ZIP dosyası olarak sıkıştır"** seçeneğini işaretleyebilirsiniz.
-4. **"🚀 Yerele Yedekle"** veya **"☁️ Buluta Yedekle (Drive)"** butonuna tıklayın.
-
-### 3. Yeni Bilgisayara İçe Aktarma (Geri Yükleme)
-1. Yeni bilgisayarda Antigravity'yi bir kez kurup açtıktan sonra kapatın.
-2. Yedek klasöründeki `AntigravityMigrator_v2.2.2.exe` dosyasını çalıştırın (program yanındaki klasör veya ZIP yedeğini otomatik algılar).
-   - Manuel seçim için **Klasör Seç...**, **📦 ZIP Seç...** veya **☁️ Buluttan Tara (Google Drive)** butonlarını kullanabilirsiniz.
-3. Tarih karşılaştırmalarını kontrol edip aktarılacak öğeleri seçin ve **"📥 İçe Aktarmayı Başlat"** butonuna tıklayın.
+### 🍎 macOS (Apple Silicon — M1 / M2 / M3 / M4)
+1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.3.0_macOS_AppleSilicon.dmg` (veya `.zip`) dosyasını indirin.
+2. `.dmg` dosyasını açıp `AntigravityMigrator.app` uygulamasını **Applications** (Uygulamalar) klasörüne sürükleyin.
+3. **İlk Açılış (Gatekeeper):** Uygulama açık kaynaklı olup ad-hoc imzalandığı için ilk açılışta macOS *"açılamıyor / geliştirici doğrulanamadı"* uyarısı gösterirse Terminal'de şu komutu bir kez çalıştırın:
+   ```bash
+   xattr -cr /Applications/AntigravityMigrator.app
+   ```
+   Ardından uygulamayı normal şekilde açabilirsiniz.
+4. macOS'ta Antigravity verileri `~/.gemini` dizininde bulunur ve program bu yolu otomatik tanır.
 
 ---
 
 ## ☁️ Google Drive Kurulumu (İsteğe Bağlı)
 
-Güvenlik ve gizlilik nedeniyle bu açık kaynak deposu veya yayınlanan EXE dosyası **hiçbir gömülü OAuth kimlik bilgisi (`client_secrets.json`) içermez**. Google Drive bulut yedeklemeyi kullanmak için kendi ücretsiz kimlik dosyanızı bir kez oluşturabilirsiniz:
+Güvenlik ve gizlilik nedeniyle bu açık kaynak deposu ve yayınlanan Windows/macOS paketleri **hiçbir gömülü OAuth kimlik bilgisi (`client_secrets.json`) içermez**. Google Drive bulut yedeklemeyi kullanmak için kendi ücretsiz kimlik dosyanızı bir kez oluşturabilirsiniz:
 
 1. [Google Cloud Console](https://console.cloud.google.com/) adresinde yeni bir proje oluşturun.
 2. **APIs & Services > Library** bölümünden **Google Drive API**'yi etkinleştirin.
 3. **APIs & Services > OAuth consent screen** bölümünde **External** seçip kendi Gmail adresinizi **Test users** listesine ekleyin.
 4. **APIs & Services > Credentials > + Create Credentials > OAuth client ID** üzerinden **Desktop app** oluşturup JSON dosyasını indirin.
-5. **⚙️ Ayarlar & Bulut** sekmesinden indirdiğiniz JSON dosyasını seçin (veya `client_secrets.json` adıyla EXE'nin yanına koyun) ve **"🔗 Google Hesabı ile Giriş Yap"** butonuna basın.
+5. **⚙️ Ayarlar & Bulut** sekmesinden indirdiğiniz JSON dosyasını seçin (veya `client_secrets.json` adıyla `.exe` / `.app` yanına ya da `~/.gemini/client_secrets.json` konumuna bırakın) ve **"🔗 Google Hesabı ile Giriş Yap"** butonuna basın.
 
 > **Gizlilik Notu:** Uygulama yalnızca en dar kapsam olan **`drive.file`** yetkisini ister; Drive'ınızdaki diğer kişisel dosyalarınıza erişmez. Oturum anahtarınız yalnızca kendi bilgisayarınızdaki `~/.gemini/antigravity_migrator_gdrive_token.json` dosyasında saklanır.
 
@@ -92,22 +89,23 @@ Güvenlik ve gizlilik nedeniyle bu açık kaynak deposu veya yayınlanan EXE dos
 
 ## 🛠️ Geliştiriciler İçin
 
-### Kaynak Koddan Çalıştırma
+### Kaynak Koddan Çalıştırma (Windows / macOS)
 
 ```bash
 pip install -r requirements.txt
-python migrator.py
+python3 migrator.py   # Windows'ta: python migrator.py
 ```
 
-### Tek Dosyalık EXE Derleme
+### Yerel Paket Derleme
 
-Windows üzerinde `build.bat` dosyasını çalıştırabilir veya doğrudan PyInstaller komutunu kullanabilirsiniz:
+- **Windows (`.exe`):** `build.bat` dosyasını çalıştırın.
+- **macOS (Apple Silicon `.app`, `.dmg`, `.zip`):**
+  ```bash
+  chmod +x build_macos.sh
+  ./build_macos.sh
+  ```
 
-```bash
-pyinstaller --onefile --noconsole --name "AntigravityMigrator_v2.2.2" --version-file "version_info.txt" migrator.py
-```
-
-*(Eğer kendi yerel derlemenize Google Drive kimliğinizi gömmek isterseniz `client_secrets.json` dosyasını proje köküne koyup `build.bat` çalıştırmanız yeterlidir; `.gitignore` bu dosyanın Git'e gönderilmesini engeller.)*
+*(Kendi yerel derlemenize Google Drive kimliğinizi gömmek isterseniz `client_secrets.json` dosyasını proje köküne koyup betiği çalıştırmanız yeterlidir; `.gitignore` bu dosyanın Git'e gönderilmesini engeller.)*
 
 ---
 
@@ -115,14 +113,18 @@ pyinstaller --onefile --noconsole --name "AntigravityMigrator_v2.2.2" --version-
 
 ```text
 antigravity_migrator/
-├── migrator.py          # Ana Tkinter arayüzü, yedekleme/geri yükleme motoru ve sistem tepsisi
+├── .github/
+│   └── workflows/
+│       └── release.yml  # Otomatik Windows + macOS Apple Silicon Release iş akışı
+├── migrator.py          # Çapraz platform Tkinter arayüzü ve yedekleme/geri yükleme motoru
 ├── db_helpers.py        # SQLite yedekleme, filtreleme, birleştirme ve proje-konuşma eşleştirme
 ├── gdrive_sync.py       # Paralel ve MD5 artımlı Google Drive API v3 modülü
-├── build.bat            # Tek tıkla Windows EXE derleme betiği
+├── build.bat            # Windows EXE derleme betiği
+├── build_macos.sh       # macOS Apple Silicon (.app / .dmg / .zip) derleme betiği
 ├── version_info.txt     # Windows EXE sürüm meta verisi
 ├── requirements.txt     # Python bağımlılıkları
 ├── CHANGELOG.md         # Sürüm değişiklik geçmişi
-├── .gitignore           # Git dışlama kuralları (gizli JSON, token ve EXE dosyaları dahil)
+├── .gitignore           # Git dışlama kuralları
 ├── LICENSE              # MIT Lisansı
 └── README.md            # Dokümantasyon
 ```

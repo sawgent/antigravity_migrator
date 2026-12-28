@@ -1,5 +1,14 @@
 # Değişiklik Geçmişi (Changelog)
 
+## v2.3.0 (2026-12-29)
+- **macOS (Apple Silicon M1/M2/M3/M4) Tam Yerel Destek:**
+  - Native `arm64` `.app`, `.dmg` ve `.zip` paketleri eklendi (`build_macos.sh` ve GitHub Actions `release.yml`).
+  - macOS `aqua` teması, `SF Pro Text` / `Menlo` yazı tipleri, macOS sağ tık (`<Button-2>` / `<Control-Button-1>`) menüsü ve düzeltilmiş trackpad/mouse kaydırma desteği.
+  - Platform bağımsız `Finder` (`open`) / `Explorer` açma, `ps` tabanlı Antigravity süreç kontrolü, `getpass` kullanıcı adı tespiti ve `.DS_Store` / `._*` dosyalarını otomatik dışlama.
+  - macOS'ta `.app` paketini yedek klasörüne/ZIP yanına otomatik kopyalama ve `.app` yanındaki `backup_manifest.json` / `client_secrets.json` dosyalarını algılama.
+  - macOS AppKit ana iş parçacığı uyumluluğu için `pystray` koşullu hale getirildi; arka plan zamanlanmış yedeklemede pencere Dock'a küçültülür.
+- **Otomatik Çoklu Platform Release İş Akışı:** `.github/workflows/release.yml` ile `v*` etiketlerinde macOS (Apple Silicon) ve Windows paketleri otomatik derlenip GitHub Releases sayfasına yüklenir.
+
 ## v2.2.2 (2026-12-22)
 - **Yedek Klasörüne Kopyalanan EXE Sürüm Adı & Windows Dosya Metadata:**
   - Yedek klasörüne/ZIP yanına kopyalanan EXE artık `AntigravityMigrator_v2.2.2.exe` şeklinde sürüm numarasıyla adlandırılır.
