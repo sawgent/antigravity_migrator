@@ -28,15 +28,15 @@ if %errorlevel% neq 0 (
 
 echo [2/2] Tek dosyalik EXE derleniyor...
 if exist "client_secrets.json" (
-    %PY_CMD% -m PyInstaller --onefile --noconsole --name "AntigravityMigrator_v2.3.0" --distpath "." --workpath "build" --specpath "build" --version-file "version_info.txt" --add-data "client_secrets.json;." migrator.py
+    %PY_CMD% -m PyInstaller --onefile --noconsole --name "AntigravityMigrator_v2.3.1" --distpath "." --workpath "build" --specpath "build" --version-file "version_info.txt" --add-data "client_secrets.json;." migrator.py
 ) else (
-    %PY_CMD% -m PyInstaller --onefile --noconsole --name "AntigravityMigrator_v2.3.0" --distpath "." --workpath "build" --specpath "build" --version-file "version_info.txt" migrator.py
+    %PY_CMD% -m PyInstaller --onefile --noconsole --name "AntigravityMigrator_v2.3.1" --distpath "." --workpath "build" --specpath "build" --version-file "version_info.txt" migrator.py
 )
 
 if %errorlevel% equ 0 (
     echo.
     echo ========================================================
-    echo [BASARILI] AntigravityMigrator_v2.3.0.exe basariyla olusturuldu!
+    echo [BASARILI] AntigravityMigrator_v2.3.1.exe basariyla olusturuldu!
     echo ========================================================
 ) else (
     echo.

@@ -1,5 +1,12 @@
 # Değişiklik Geçmişi (Changelog)
 
+## v2.3.1 (2026-12-29)
+- **macOS Koyu Tema (Dark Mode) & Doğal Arayüz İyileştirmeleri:**
+  - `systemWindowBackgroundColor` üzerinden dinamik macOS Koyu/Açık tema algılama ve uyumlu renk paleti eklendi (beyaz liste arka planları ve okunaksız yazılar giderildi).
+  - `ttk.Checkbutton` etrafındaki uyumsuz kutu/çerçeve görüntüsü, satır ve kart arka planlarının yerel pencere rengiyle eşitlenmesi ve ince 1px ayırıcı çizgiler eklenmesiyle tamamen giderildi.
+  - Grup başlığındaki, proje satırındaki (`Sil`) ve üst çubuktaki tüm `tk.Button` bileşenleri doğal macOS Aqua uyumlu `ttk.Button` bileşenleriyle değiştirildi.
+  - Google Drive güncellik karşılaştırma penceresi de dinamik Koyu/Açık tema paletine bağlandı.
+
 ## v2.3.0 (2026-12-29)
 - **macOS (Apple Silicon M1/M2/M3/M4) Tam Yerel Destek:**
   - Native `arm64` `.app`, `.dmg` ve `.zip` paketleri eklendi (`build_macos.sh` ve GitHub Actions `release.yml`).

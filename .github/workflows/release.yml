@@ -9,7 +9,7 @@ on:
       tag:
         description: "Release tag (ör. v2.3.0)"
         required: true
-        default: "v2.3.0"
+        default: "v2.3.1"
 
 permissions:
   contents: write
@@ -199,10 +199,10 @@ jobs:
           cat > /tmp/release_notes.md <<EOF
           ## Antigravity Migrator ${TAG}
 
-          Bu sürüm hem **Windows (x64)** hem de **macOS (Apple Silicon M1/M2/M3/M4 - arm64)** için yerel olarak derlenmiş paketler içerir.
+          Bu sürüm hem **Windows (x64)** hem de **macOS (Apple Silicon - arm64)** için yerel olarak derlenmiş paketler içerir.
 
           ### İndirme Seçenekleri
-          - **macOS (Apple Silicon / M1-M4):** \`AntigravityMigrator_${TAG}_macOS_AppleSilicon.dmg\` (veya \`.zip\`)
+          - **macOS (Apple Silicon):** \`AntigravityMigrator_${TAG}_macOS_AppleSilicon.dmg\` (veya \`.zip\`)
           - **Windows (x64):** \`AntigravityMigrator_${TAG}_Windows.exe\`
 
           ### macOS İlk Açılış Notu (Gatekeeper)
@@ -212,9 +212,8 @@ jobs:
           \`\`\`
 
           ### Öne Çıkan Yenilikler (${TAG})
-          - **macOS (Apple Silicon M1/M2/M3/M4) Yerel Desteği:** Native arm64 \`.app\`, \`.dmg\` ve \`.zip\` paketleri; macOS \`aqua\` teması, \`SF Pro Text\` / \`Menlo\` yazı tipleri, macOS trackpad kaydırma ve sağ tık/Control-tık bağlam menüleri.
-          - **Platform Bağımsız Çalışma:** \`open\` (Finder) entegrasyonu, \`ps\` tabanlı Antigravity süreç kontrolü, \`getpass\` kullanıcı adı tespiti, \`.DS_Store\` / \`._*\` filtreleme, macOS \`.app\` kendisini kopyalama ve AppKit uyumlu Dock küçültme.
-          - **Otomatik GitHub Actions Derlemesi:** Yeni \`v*\` etiketlerinde macOS (Apple Silicon) ve Windows paketleri otomatik olarak derlenip Release'e eklenir.
+          - **macOS Koyu Tema (Dark Mode) Desteği:** Dinamik \`systemWindowBackgroundColor\` paleti, native Aqua \`ttk.Button\` ve \`ttk.Checkbutton\` uyumu ile beyaz arka plan ve kutucuk çerçeve sorunları giderildi.
+          - **Çapraz Platform Destek:** Native \`arm64\` macOS \`.app\`/\`.dmg\`/\`.zip\` ve Windows \`x64\` \`.exe\` paketleri.
           - **Güvenlik:** Yayınlanan paketlerin hiçbirinde gömülü kişisel bilgi veya \`client_secrets.json\` bulunmaz. Google Drive yedekleme için kendi OAuth JSON dosyanızı **Ayarlar & Bulut** sekmesinden seçebilir veya uygulama/EXE yanına bırakabilirsiniz.
 
           Tüm değişiklikler için: \`CHANGELOG.md\`

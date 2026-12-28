@@ -1,11 +1,11 @@
 # 🚀 Antigravity Migrator (Antigravity Taşıyıcı)
 
-[![Version](https://img.shields.io/badge/version-v2.3.0-blue.svg)](https://github.com/sawgent/antigravity_migrator/releases/latest)
+[![Version](https://img.shields.io/badge/version-v2.3.1-blue.svg)](https://github.com/sawgent/antigravity_migrator/releases/latest)
 [![Python Version](https://img.shields.io/badge/python-3.10%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20(Apple%20Silicon)-0078D6.svg)](https://github.com/sawgent/antigravity_migrator/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**Antigravity Migrator**, Google Antigravity üzerinde geliştirdiğiniz projeleri, konuşma geçmişinizi ve SQLite veritabanlarınızı, özel becerilerinizi (skills), eklentilerinizi (plugins), kurallarınızı (rules) ve bilgi tabanınızı **Windows ve macOS (Apple Silicon M1/M2/M3/M4)** bilgisayarlar arasında veya Google Drive bulut hesabınıza **güvenle, sürüm çakışması yaşamadan ve kayıpsız** aktarmanızı sağlayan açık kaynaklı masaüstü yardımcı aracıdır.
+**Antigravity Migrator**, Google Antigravity üzerinde geliştirdiğiniz projeleri, konuşma geçmişinizi ve SQLite veritabanlarınızı, özel becerilerinizi (skills), eklentilerinizi (plugins), kurallarınızı (rules) ve bilgi tabanınızı **Windows ve macOS (Apple Silicon)** bilgisayarlar arasında veya Google Drive bulut hesabınıza **güvenle, sürüm çakışması yaşamadan ve kayıpsız** aktarmanızı sağlayan açık kaynaklı masaüstü yardımcı aracıdır.
 
 > **Hazır Çalıştırılabilir Sürümler:** Kurulum gerektirmeyen **Windows (`.exe`)** ve **macOS Apple Silicon (`.dmg` / `.zip`)** paketlerini [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından indirebilirsiniz.
 
@@ -24,10 +24,10 @@ Yeni bilgisayara (özellikle Windows ↔ macOS geçişlerinde) `~/.gemini` klas�
 
 ---
 
-## ✨ Öne Çıkan Özellikler (`v2.3.0`)
+## ✨ Öne Çıkan Özellikler (`v2.3.1`)
 
 - **🪟 + 🍎 Çapraz Platform (Windows & macOS Apple Silicon):**
-  - Windows `x64` ve macOS `arm64` (M1 / M2 / M3 / M4) için yerel arayüz, doğal dosya yöneticisi (`Explorer` / `Finder`), trackpad/mouse kaydırma, sağ tık (`Control-tık`) menüsü ve macOS `.app` otomatik kopyalama/algılama.
+  - Windows `x64` ve macOS `arm64` için yerel arayüz, doğal dosya yöneticisi (`Explorer` / `Finder`), trackpad/mouse kaydırma, sağ tık (`Control-tık`) menüsü ve macOS `.app` otomatik kopyalama/algılama.
 - **🔗 Proje ↔ Konuşma Eşleştirmesi & Tekil Konuşma Seçimi:**
   - `conversation_summaries.db` ve FTS5 arama indeksi (`conversations_fts`) taranarak proje klasörleriyle ilgili sohbetler otomatik eşleştirilir.
   - Her proje satırında ilişkili konuşma bilgisi, her konuşma satırında ise ilişkili proje etiketi gösterilir.
@@ -58,11 +58,11 @@ Yeni bilgisayara (özellikle Windows ↔ macOS geçişlerinde) `~/.gemini` klas�
 ## 🖥️ Kurulum ve Kullanım Kılavuzu
 
 ### Windows (x64)
-1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.3.0_Windows.exe` dosyasını indirip çalıştırın.
+1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.3.1_Windows.exe` dosyasını indirip çalıştırın.
 2. Yedeklemek için **Dışa Aktar (Yedekle)**, geri yüklemek için **İçe Aktar (Geri Yükle)** sekmesini kullanın.
 
-### 🍎 macOS (Apple Silicon — M1 / M2 / M3 / M4)
-1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.3.0_macOS_AppleSilicon.dmg` (veya `.zip`) dosyasını indirin.
+### 🍎 macOS (Apple Silicon)
+1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.3.1_macOS_AppleSilicon.dmg` (veya `.zip`) dosyasını indirin.
 2. `.dmg` dosyasını açıp `AntigravityMigrator.app` uygulamasını **Applications** (Uygulamalar) klasörüne sürükleyin.
 3. **İlk Açılış (Gatekeeper):** Uygulama açık kaynaklı olup ad-hoc imzalandığı için ilk açılışta macOS *"açılamıyor / geliştirici doğrulanamadı"* uyarısı gösterirse Terminal'de şu komutu bir kez çalıştırın:
    ```bash

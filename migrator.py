@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-Antigravity Taşıyıcı (Antigravity Migrator) v2.3.0
+Antigravity Taşıyıcı (Antigravity Migrator) v2.3.1
 Antigravity projelerini, eklentilerini (plugins), becerilerini (skills),
 kurallarını (rules), tekil konuşmaları (conversations & conversation_summaries.db),
 bilgi tabanını (knowledge), notları (annotations) ve artifact'ları (brain):
-- Windows ve macOS (Apple Silicon M1/M2/M3/M4) üzerinde yerel olarak çalışır,
+- Windows ve macOS (Apple Silicon) üzerinde yerel olarak çalışır,
 - Proje <-> Konuşma eşleştirmesiyle gösterir ve tekil konuşma seçimi sunar,
 - Yerel klasöre, tekil ZIP dosyasına veya doğrudan klasör yapısıyla Google Drive'a yedekler,
 - Gerçek %0-%100 ilerleme, canlı işlem günlüğü (log), arama/filtreleme ve arka plan
@@ -53,7 +53,7 @@ from db_helpers import (
     merge_conversation_summaries_db
 )
 
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.3.1"
 
 SYSTEM_EXCLUDE_DIRS = {
     "bin", "builtin", "lib", "daemon", "cache", "sandbox",
@@ -257,6 +257,7 @@ class AntigravityMigratorApp(tk.Tk):
         )
         self.gdrive.try_load_existing_token()
 
+        self._init_theme_palette()
         self._set_style()
         self._setup_context_menu()
 
@@ -334,6 +335,101 @@ class AntigravityMigratorApp(tk.Tk):
         except Exception:
             pass
 
+    def _init_theme_palette(self):
+        is_dark = False
+        native_bg = "#ffffff"
+
+        if IS_MAC:
+            try:
+                r, g, b = self.winfo_rgb("systemWindowBackgroundColor")
+                native_bg = f"#{r // 256:02x}{g // 256:02x}{b // 256:02x}"
+                is_dark = ((r + g + b) / 3.0) < 32768
+            except Exception:
+                try:
+                    out = subprocess.check_output(
+                        ["defaults", "read", "-g", "AppleInterfaceStyle"],
+                        stderr=subprocess.DEVNULL,
+                        text=True,
+                    ).strip().lower()
+                    is_dark = (out == "dark")
+                except Exception:
+                    is_dark = False
+                native_bg = "#1e1e1e" if is_dark else "#ececec"
+
+        self.is_dark = is_dark
+        if is_dark:
+            self.palette = {
+                "header_bg": "#111827",
+                "header_fg": "#f8fafc",
+                "header_sub": "#94a3b8",
+                "canvas_bg": native_bg,
+                "card_bg": native_bg,
+                "row_even": native_bg,
+                "row_odd": native_bg,
+                "divider": "#3a3a3c",
+                "group_hdr_bg": "#2c2c2e",
+                "group_border": "#3f3f46",
+                "group_hdr_fg": "#f1f5f9",
+                "group_info_fg": "#a1a1aa",
+                "text_primary": "#f8fafc",
+                "text_secondary": "#a1a1aa",
+                "text_meta": "#cbd5e1",
+                "accent_blue": "#38bdf8",
+                "accent_green": "#4ade80",
+                "accent_red": "#f87171",
+                "accent_muted": "#94a3b8",
+                "log_bg": "#0d1117",
+                "log_fg": "#e2e8f0",
+            }
+        elif IS_MAC:
+            self.palette = {
+                "header_bg": "#0f172a",
+                "header_fg": "#ffffff",
+                "header_sub": "#94a3b8",
+                "canvas_bg": native_bg,
+                "card_bg": native_bg,
+                "row_even": native_bg,
+                "row_odd": native_bg,
+                "divider": "#d4d4d8",
+                "group_hdr_bg": "#e5e7eb",
+                "group_border": "#d1d5db",
+                "group_hdr_fg": "#1e293b",
+                "group_info_fg": "#475569",
+                "text_primary": "#0f172a",
+                "text_secondary": "#64748b",
+                "text_meta": "#334155",
+                "accent_blue": "#0369a1",
+                "accent_green": "#16a34a",
+                "accent_red": "#dc2626",
+                "accent_muted": "#64748b",
+                "log_bg": "#0f172a",
+                "log_fg": "#e2e8f0",
+            }
+        else:
+            self.palette = {
+                "header_bg": "#0f172a",
+                "header_fg": "#ffffff",
+                "header_sub": "#94a3b8",
+                "canvas_bg": "#f8fafc",
+                "card_bg": "#ffffff",
+                "row_even": "#ffffff",
+                "row_odd": "#f8fafc",
+                "divider": "#e2e8f0",
+                "group_hdr_bg": "#e2e8f0",
+                "group_border": "#cbd5e1",
+                "group_hdr_fg": "#1e293b",
+                "group_info_fg": "#475569",
+                "text_primary": "#0f172a",
+                "text_secondary": "#64748b",
+                "text_meta": "#334155",
+                "accent_blue": "#0369a1",
+                "accent_green": "#16a34a",
+                "accent_red": "#dc2626",
+                "accent_muted": "#64748b",
+                "log_bg": "#0f172a",
+                "log_fg": "#e2e8f0",
+            }
+
     def _set_style(self):
         style = ttk.Style(self)
         preferred = ("aqua", "clam") if IS_MAC else (("vista", "clam") if IS_WIN else ("clam",))
@@ -346,6 +442,7 @@ class AntigravityMigratorApp(tk.Tk):
         style.configure("TNotebook.Tab", font=(UI_FONT, 10, "bold"), padding=[14, 6])
         style.configure("Header.TLabel", font=(UI_FONT, 11, "bold"))
         style.configure("Action.TButton", font=(UI_FONT, 10, "bold"), padding=7)
+        style.configure("Small.TButton", font=(UI_FONT, 8), padding=[6, 2])
         style.configure("Status.TLabel", font=(UI_FONT, 9))
 
     # =========================================================================
@@ -447,31 +544,31 @@ class AntigravityMigratorApp(tk.Tk):
     # ANA ARAYÜZ
     # =========================================================================
     def _build_ui(self):
-        header_frame = tk.Frame(self, bg="#0f172a", height=65)
+        p = self.palette
+        header_frame = tk.Frame(self, bg=p["header_bg"], height=65)
         header_frame.pack(fill="x", side="top")
         header_frame.pack_propagate(False)
 
-        top_row = tk.Frame(header_frame, bg="#0f172a")
+        top_row = tk.Frame(header_frame, bg=p["header_bg"])
         top_row.pack(fill="x", padx=20, pady=(8, 1))
 
         title_lbl = tk.Label(top_row, text=f"Antigravity Taşıyıcı (Migrator)  v{APP_VERSION}",
-                             font=(UI_FONT, 14, "bold"), fg="#ffffff", bg="#0f172a")
+                             font=(UI_FONT, 14, "bold"), fg=p["header_fg"], bg=p["header_bg"])
         title_lbl.pack(side="left")
 
-        self.btn_toggle_log = tk.Button(
-            top_row, text="📋 İşlem Günlüğünü Göster", font=(UI_FONT, 8, "bold"),
-            fg="#e2e8f0", bg="#1e293b", relief="groove", command=self._toggle_log_panel
+        self.btn_toggle_log = ttk.Button(
+            top_row, text="📋 İşlem Günlüğünü Göster", style="Small.TButton", command=self._toggle_log_panel
         )
         self.btn_toggle_log.pack(side="right")
 
         subtitle_lbl = tk.Label(header_frame,
                                 text="Proje-konuşma eşleştirmeli yedekleme • Gerçek zamanlı ilerleme • Paralel Google Drive senkronizasyonu",
-                                font=(UI_FONT, 9), fg="#94a3b8", bg="#0f172a")
+                                font=(UI_FONT, 9), fg=p["header_sub"], bg=p["header_bg"])
         subtitle_lbl.pack(anchor="w", padx=20)
 
         # Açılıp kapanabilen alt Log paneli (başlangıçta gizli)
         self.log_frame = ttk.LabelFrame(self, text=" 📋 Canlı İşlem Günlüğü (Log) ", padding=4)
-        self.log_text = tk.Text(self.log_frame, height=7, font=(MONO_FONT, 8), bg="#0f172a", fg="#e2e8f0", state="disabled")
+        self.log_text = tk.Text(self.log_frame, height=7, font=(MONO_FONT, 8), bg=p["log_bg"], fg=p["log_fg"], state="disabled")
         log_sb = ttk.Scrollbar(self.log_frame, orient="vertical", command=self.log_text.yview)
         self.log_text.configure(yscrollcommand=log_sb.set)
         self.log_text.pack(side="left", fill="both", expand=True)
@@ -572,9 +669,9 @@ class AntigravityMigratorApp(tk.Tk):
         canvas_container = ttk.Frame(items_group)
         canvas_container.pack(fill="both", expand=True)
 
-        self.exp_canvas = tk.Canvas(canvas_container, borderwidth=0, highlightthickness=0, bg="#f8fafc")
+        self.exp_canvas = tk.Canvas(canvas_container, borderwidth=0, highlightthickness=0, bg=self.palette["canvas_bg"])
         scrollbar = ttk.Scrollbar(canvas_container, orient="vertical", command=self.exp_canvas.yview)
-        self.exp_scroll_frame = ttk.Frame(self.exp_canvas)
+        self.exp_scroll_frame = tk.Frame(self.exp_canvas, bg=self.palette["canvas_bg"])
 
         self.exp_scroll_frame.bind(
             "<Configure>",
@@ -771,7 +868,7 @@ class AntigravityMigratorApp(tk.Tk):
                 c_titles = [c[1] for c in proj_to_convs[fn]]
                 preview = c_titles[0] if len(c_titles) == 1 else f"{c_titles[0]} (+{len(c_titles)-1} diğer)"
                 p_item["match_note"] = f"💬 İlişkili Konuşma: {preview}"
-                p_item["match_color"] = "#0369a1"
+                p_item["match_color"] = self.palette["accent_blue"]
 
         project_items.sort(key=lambda x: x.get("last_modified", 0), reverse=True)
 
@@ -785,7 +882,7 @@ class AntigravityMigratorApp(tk.Tk):
                 "conversation_id": cid,
                 "name": f"💬 {c['title']}",
                 "desc": desc_str,
-                "match_color": "#0369a1" if m_projs else "#64748b",
+                "match_color": self.palette["accent_blue"] if m_projs else self.palette["accent_muted"],
                 "matched_projects": m_projs,
                 "group": "conversations",
                 "type": "conversation_item",
@@ -892,7 +989,7 @@ class AntigravityMigratorApp(tk.Tk):
         s_vis = _filter(self.export_system_items)
 
         if not (p_vis or c_vis or s_vis):
-            ttk.Label(self.exp_scroll_frame, text="Arama kriterine uyan veya aktarılacak öğe bulunamadı.", foreground="#dc2626").pack(anchor="w", padx=10, pady=10)
+            ttk.Label(self.exp_scroll_frame, text="Arama kriterine uyan veya aktarılacak öğe bulunamadı.", foreground=self.palette["accent_red"]).pack(anchor="w", padx=10, pady=10)
         else:
             self._render_group_ui(
                 parent=self.exp_scroll_frame,
@@ -990,41 +1087,57 @@ class AntigravityMigratorApp(tk.Tk):
         if not items:
             return
 
+        p = self.palette
         total_group_size = sum(it["size"] for it in items)
 
-        group_header = tk.Frame(parent, bg="#e2e8f0", bd=1, relief="solid")
+        group_header = tk.Frame(
+            parent,
+            bg=p["group_hdr_bg"],
+            highlightthickness=1,
+            highlightbackground=p["group_border"],
+            bd=0
+        )
         group_header.pack(fill="x", padx=4, pady=(10, 2))
 
-        tk.Label(group_header, text=group_title, font=(UI_FONT, 10, "bold"), fg="#1e293b", bg="#e2e8f0").pack(side="left", padx=8, pady=4)
-        tk.Label(group_header, text=f"({len(items)} öğe - {format_size(total_group_size)})", font=(UI_FONT, 9), fg="#475569", bg="#e2e8f0").pack(side="left", padx=4)
+        tk.Label(group_header, text=group_title, font=(UI_FONT, 10, "bold"), fg=p["group_hdr_fg"], bg=p["group_hdr_bg"]).pack(side="left", padx=8, pady=5)
+        tk.Label(group_header, text=f"({len(items)} öğe - {format_size(total_group_size)})", font=(UI_FONT, 9), fg=p["group_info_fg"], bg=p["group_hdr_bg"]).pack(side="left", padx=4)
 
-        btn_box = tk.Frame(group_header, bg="#e2e8f0")
-        btn_box.pack(side="right", padx=6)
+        btn_box = tk.Frame(group_header, bg=p["group_hdr_bg"])
+        btn_box.pack(side="right", padx=6, pady=3)
 
         cb_cmd = lambda val: (self._set_group_export(group_id, val) if is_export else self._set_group_import(group_id, val))
 
         if extra_btn:
             eb_text, eb_cmd = extra_btn
-            tk.Button(btn_box, text=eb_text, font=(UI_FONT, 8, "bold"), fg="#0369a1", bg="#e0f2fe", relief="groove", command=eb_cmd).pack(side="left", padx=4, pady=2)
+            ttk.Button(btn_box, text=eb_text, style="Small.TButton", command=eb_cmd).pack(side="left", padx=4)
 
-        tk.Button(btn_box, text="Tümünü Seç", font=(UI_FONT, 8), bg="#ffffff", relief="groove", command=lambda: cb_cmd(True)).pack(side="left", padx=2, pady=2)
-        tk.Button(btn_box, text="Kaldır", font=(UI_FONT, 8), bg="#ffffff", relief="groove", command=lambda: cb_cmd(False)).pack(side="left", padx=2, pady=2)
+        ttk.Button(btn_box, text="Tümünü Seç", style="Small.TButton", command=lambda: cb_cmd(True)).pack(side="left", padx=2)
+        ttk.Button(btn_box, text="Kaldır", style="Small.TButton", command=lambda: cb_cmd(False)).pack(side="left", padx=2)
 
-        items_card = tk.Frame(parent, bg="#ffffff", bd=1, relief="groove")
+        items_card = tk.Frame(
+            parent,
+            bg=p["card_bg"],
+            highlightthickness=1,
+            highlightbackground=p["group_border"],
+            bd=0
+        )
         items_card.pack(fill="x", padx=4, pady=(0, 4))
 
         for idx, item in enumerate(items):
-            row_bg = "#ffffff" if idx % 2 == 0 else "#f8fafc"
+            if idx > 0:
+                tk.Frame(items_card, height=1, bg=p["divider"]).pack(fill="x", padx=6)
+
+            row_bg = p["row_even"] if idx % 2 == 0 else p["row_odd"]
             row_frame = tk.Frame(items_card, bg=row_bg)
-            row_frame.pack(fill="x", padx=4, pady=2)
+            row_frame.pack(fill="x", padx=4, pady=3)
 
             update_cmd = self._update_export_summary if is_export else self._update_import_summary
-            ttk.Checkbutton(row_frame, variable=item["var"], command=update_cmd).pack(side="left", padx=(6, 2))
+            ttk.Checkbutton(row_frame, variable=item["var"], command=update_cmd).pack(side="left", padx=(6, 4))
 
             text_frame = tk.Frame(row_frame, bg=row_bg)
             text_frame.pack(side="left", fill="x", expand=True)
 
-            tk.Label(text_frame, text=item["name"], font=(UI_FONT, 9, "bold"), fg="#0f172a", bg=row_bg, anchor="w").pack(anchor="w")
+            tk.Label(text_frame, text=item["name"], font=(UI_FONT, 9, "bold"), fg=p["text_primary"], bg=row_bg, anchor="w").pack(anchor="w")
 
             desc_parts = []
             if item.get("desc"):
@@ -1036,7 +1149,7 @@ class AntigravityMigratorApp(tk.Tk):
 
             if desc_parts:
                 desc_text = "  |  ".join(desc_parts)
-                desc_color = item.get("compare_color") or item.get("match_color") or "#64748b"
+                desc_color = item.get("compare_color") or item.get("match_color") or p["text_secondary"]
                 tk.Label(text_frame, text=desc_text, font=(UI_FONT, 8), fg=desc_color, bg=row_bg, anchor="w").pack(anchor="w")
 
             right_box = tk.Frame(row_frame, bg=row_bg)
@@ -1044,14 +1157,14 @@ class AntigravityMigratorApp(tk.Tk):
 
             if item.get("deletable"):
                 del_cmd = (lambda it=item: self._delete_export_project(it)) if is_export else (lambda it=item: self._delete_import_project(it))
-                tk.Button(right_box, text="🗑️ Sil", font=(UI_FONT, 8), fg="#dc2626", bg="#fef2f2", relief="groove", command=del_cmd).pack(side="right", padx=(8, 2))
+                ttk.Button(right_box, text="🗑️ Sil", style="Small.TButton", command=del_cmd).pack(side="right", padx=(8, 2))
 
             meta_box = tk.Frame(right_box, bg=row_bg)
             meta_box.pack(side="right", padx=4)
 
-            tk.Label(meta_box, text=format_size(item["size"]), font=(UI_FONT, 9, "bold"), fg="#334155", bg=row_bg, anchor="e").pack(anchor="e")
+            tk.Label(meta_box, text=format_size(item["size"]), font=(UI_FONT, 9, "bold"), fg=p["text_meta"], bg=row_bg, anchor="e").pack(anchor="e")
             date_str = format_timestamp(item.get("last_modified", 0))
-            tk.Label(meta_box, text=f"🕒 {date_str}", font=(UI_FONT, 8), fg="#475569", bg=row_bg, anchor="e").pack(anchor="e")
+            tk.Label(meta_box, text=f"🕒 {date_str}", font=(UI_FONT, 8), fg=p["text_secondary"], bg=row_bg, anchor="e").pack(anchor="e")
 
     def _package_single_item_to_dir(self, item, dest_dir, skip_heavy=False, progress_cb=None):
         itype = item["type"]
@@ -1376,18 +1489,19 @@ class AntigravityMigratorApp(tk.Tk):
         dlg.transient(self)
         dlg.grab_set()
 
-        tk.Label(
+        p = self.palette
+        ttk.Label(
             dlg,
             text="Aşağıda yerel bilgisayarınızdaki öğeler ile Google Drive'daki yedeklerin son güncelleme tarihleri karşılaştırılmıştır:",
-            font=(UI_FONT, 9, "bold"), fg="#1e293b", pady=10, padx=12, anchor="w"
+            font=(UI_FONT, 9, "bold"), foreground=p["text_primary"], padding=[12, 10], anchor="w"
         ).pack(fill="x")
 
         list_frame = ttk.Frame(dlg, padding=8)
         list_frame.pack(fill="both", expand=True)
 
-        canvas = tk.Canvas(list_frame, borderwidth=0, highlightthickness=0, bg="#ffffff")
+        canvas = tk.Canvas(list_frame, borderwidth=0, highlightthickness=0, bg=p["canvas_bg"])
         sb = ttk.Scrollbar(list_frame, orient="vertical", command=canvas.yview)
-        inner = ttk.Frame(canvas)
+        inner = tk.Frame(canvas, bg=p["canvas_bg"])
         inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
         win_id = canvas.create_window((0, 0), window=inner, anchor="nw")
         canvas.configure(yscrollcommand=sb.set)
@@ -1395,13 +1509,13 @@ class AntigravityMigratorApp(tk.Tk):
         canvas.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
 
-        hdr = tk.Frame(inner, bg="#e2e8f0")
+        hdr = tk.Frame(inner, bg=p["group_hdr_bg"], highlightthickness=1, highlightbackground=p["group_border"], bd=0)
         hdr.pack(fill="x", pady=(0, 4))
-        tk.Label(hdr, text="Seç", width=5, font=(UI_FONT, 9, "bold"), bg="#e2e8f0").pack(side="left", padx=4)
-        tk.Label(hdr, text="Proje / Öğe", width=30, anchor="w", font=(UI_FONT, 9, "bold"), bg="#e2e8f0").pack(side="left", padx=4)
-        tk.Label(hdr, text="Yerel Tarih", width=16, anchor="w", font=(UI_FONT, 9, "bold"), bg="#e2e8f0").pack(side="left", padx=4)
-        tk.Label(hdr, text="Bulut Tarih", width=16, anchor="w", font=(UI_FONT, 9, "bold"), bg="#e2e8f0").pack(side="left", padx=4)
-        tk.Label(hdr, text="Güncellik Durumu", anchor="w", font=(UI_FONT, 9, "bold"), bg="#e2e8f0").pack(side="left", padx=4, fill="x", expand=True)
+        tk.Label(hdr, text="Seç", width=5, font=(UI_FONT, 9, "bold"), fg=p["group_hdr_fg"], bg=p["group_hdr_bg"]).pack(side="left", padx=4, pady=4)
+        tk.Label(hdr, text="Proje / Öğe", width=30, anchor="w", font=(UI_FONT, 9, "bold"), fg=p["group_hdr_fg"], bg=p["group_hdr_bg"]).pack(side="left", padx=4)
+        tk.Label(hdr, text="Yerel Tarih", width=16, anchor="w", font=(UI_FONT, 9, "bold"), fg=p["group_hdr_fg"], bg=p["group_hdr_bg"]).pack(side="left", padx=4)
+        tk.Label(hdr, text="Bulut Tarih", width=16, anchor="w", font=(UI_FONT, 9, "bold"), fg=p["group_hdr_fg"], bg=p["group_hdr_bg"]).pack(side="left", padx=4)
+        tk.Label(hdr, text="Güncellik Durumu", anchor="w", font=(UI_FONT, 9, "bold"), fg=p["group_hdr_fg"], bg=p["group_hdr_bg"]).pack(side="left", padx=4, fill="x", expand=True)
 
         sync_choices = []
         for idx, item in enumerate(candidates):
@@ -1412,32 +1526,35 @@ class AntigravityMigratorApp(tk.Tk):
 
             if not c_info:
                 status_txt = "🆕 Bulutta yok (Yüklenecek)"
-                status_clr = "#0284c7"
+                status_clr = p["accent_blue"]
                 default_chk = True
             elif local_ts > cloud_ts + 5:
                 status_txt = "🟢 Yerel daha güncel (Önerilen)"
-                status_clr = "#16a34a"
+                status_clr = p["accent_green"]
                 default_chk = True
             elif cloud_ts > local_ts + 5:
                 status_txt = "🔴 Bulut daha güncel! (Dikkat)"
-                status_clr = "#dc2626"
+                status_clr = p["accent_red"]
                 default_chk = False
             else:
                 status_txt = "🟡 Eşit / Güncel"
-                status_clr = "#64748b"
+                status_clr = p["accent_muted"]
                 default_chk = False
 
             var = tk.BooleanVar(value=default_chk)
             sync_choices.append((item, var))
 
-            rbg = "#ffffff" if idx % 2 == 0 else "#f8fafc"
+            if idx > 0:
+                tk.Frame(inner, height=1, bg=p["divider"]).pack(fill="x", padx=6)
+
+            rbg = p["row_even"] if idx % 2 == 0 else p["row_odd"]
             row = tk.Frame(inner, bg=rbg)
-            row.pack(fill="x", pady=2)
+            row.pack(fill="x", pady=3)
 
             ttk.Checkbutton(row, variable=var).pack(side="left", padx=(10, 12))
-            tk.Label(row, text=item["name"][:34], width=30, anchor="w", font=(UI_FONT, 9), bg=rbg).pack(side="left", padx=4)
-            tk.Label(row, text=format_timestamp(local_ts), width=16, anchor="w", font=(UI_FONT, 8), bg=rbg).pack(side="left", padx=4)
-            tk.Label(row, text=format_timestamp(cloud_ts) if c_info else "-", width=16, anchor="w", font=(UI_FONT, 8), bg=rbg).pack(side="left", padx=4)
+            tk.Label(row, text=item["name"][:34], width=30, anchor="w", font=(UI_FONT, 9), fg=p["text_primary"], bg=rbg).pack(side="left", padx=4)
+            tk.Label(row, text=format_timestamp(local_ts), width=16, anchor="w", font=(UI_FONT, 8), fg=p["text_secondary"], bg=rbg).pack(side="left", padx=4)
+            tk.Label(row, text=format_timestamp(cloud_ts) if c_info else "-", width=16, anchor="w", font=(UI_FONT, 8), fg=p["text_secondary"], bg=rbg).pack(side="left", padx=4)
             tk.Label(row, text=status_txt, anchor="w", font=(UI_FONT, 8, "bold"), fg=status_clr, bg=rbg).pack(side="left", padx=4, fill="x", expand=True)
 
         bot = ttk.Frame(dlg, padding=10)
@@ -1638,9 +1755,9 @@ class AntigravityMigratorApp(tk.Tk):
         canvas_container = ttk.Frame(items_group)
         canvas_container.pack(fill="both", expand=True)
 
-        self.imp_canvas = tk.Canvas(canvas_container, borderwidth=0, highlightthickness=0, bg="#f8fafc")
+        self.imp_canvas = tk.Canvas(canvas_container, borderwidth=0, highlightthickness=0, bg=self.palette["canvas_bg"])
         scrollbar = ttk.Scrollbar(canvas_container, orient="vertical", command=self.imp_canvas.yview)
-        self.imp_scroll_frame = ttk.Frame(self.imp_canvas)
+        self.imp_scroll_frame = tk.Frame(self.imp_canvas, bg=self.palette["canvas_bg"])
 
         self.imp_scroll_frame.bind(
             "<Configure>",
@@ -1708,16 +1825,16 @@ class AntigravityMigratorApp(tk.Tk):
             b_mtime = item_obj.get("last_modified", 0)
             if b_mtime > local_mtime + 5:
                 item_obj["compare_note"] = f"🟢 Yedek daha güncel (Yerel: {format_timestamp(local_mtime)})"
-                item_obj["compare_color"] = "#16a34a"
+                item_obj["compare_color"] = self.palette["accent_green"]
             elif local_mtime > b_mtime + 5:
                 item_obj["compare_note"] = f"🔴 Yerel daha güncel! (Yerel: {format_timestamp(local_mtime)})"
-                item_obj["compare_color"] = "#dc2626"
+                item_obj["compare_color"] = self.palette["accent_red"]
             else:
                 item_obj["compare_note"] = f"🟡 Yerel ile eşit ({format_timestamp(local_mtime)})"
-                item_obj["compare_color"] = "#64748b"
+                item_obj["compare_color"] = self.palette["accent_muted"]
         else:
             item_obj["compare_note"] = "🆕 Bu bilgisayarda yok"
-            item_obj["compare_color"] = "#0284c7"
+            item_obj["compare_color"] = self.palette["accent_blue"]
 
     def scan_import_items(self):
         self.import_items.clear()
@@ -1926,7 +2043,7 @@ class AntigravityMigratorApp(tk.Tk):
         s_vis = _filter(self.import_system_items)
 
         if not (p_vis or s_vis):
-            ttk.Label(self.imp_scroll_frame, text="Bu kaynakta veya aramada öğe bulunamadı.", foreground="#dc2626").pack(anchor="w", padx=10, pady=10)
+            ttk.Label(self.imp_scroll_frame, text="Bu kaynakta veya aramada öğe bulunamadı.", foreground=self.palette["accent_red"]).pack(anchor="w", padx=10, pady=10)
         else:
             self._render_group_ui(
                 parent=self.imp_scroll_frame,
@@ -2155,7 +2272,7 @@ class AntigravityMigratorApp(tk.Tk):
                 drive_group,
                 text="Google Drive OAuth kimlik dosyası otomatik algılandı. 'Google Hesabı ile Giriş Yap' butonuna bastığınızda\n"
                      "tarayıcınızda Google'ın resmi oturum açma sayfası açılır ve doğrudan hesabınız bağlanır.",
-                foreground="#475569", justify="left"
+                foreground=self.palette["text_secondary"], justify="left"
             ).grid(row=next_row, column=0, columnspan=3, sticky="w", pady=(0, 10))
             next_row += 1
         else:
@@ -2163,7 +2280,7 @@ class AntigravityMigratorApp(tk.Tk):
                 drive_group,
                 text="Açık kaynaklı güvenlik gereği kendi Google Cloud 'Desktop App' OAuth JSON dosyanızı (client_secrets.json)\n"
                      "aşağıdan seçebilir veya EXE'nin yanına koyabilirsiniz.",
-                foreground="#475569", justify="left"
+                foreground=self.palette["text_secondary"], justify="left"
             ).grid(row=next_row, column=0, columnspan=3, sticky="w", pady=(0, 8))
             next_row += 1
 
@@ -2226,7 +2343,7 @@ class AntigravityMigratorApp(tk.Tk):
                  "• Proje klasörleri ile konuşma geçmişi otomatik eşleştirilir ve tekil konuşma seçimi desteklenir.\n"
                  "• Tüm ayarlar ~/.gemini/antigravity_migrator_settings.json dosyasında saklanır.",
             justify="left",
-            foreground="#475569"
+            foreground=self.palette["text_secondary"]
         ).pack(anchor="w")
 
         ttk.Button(gen_group, text="💾 Ayarları Şimdi Kaydet", command=self._save_and_notify_settings).pack(anchor="w", pady=(10, 0))
@@ -2234,11 +2351,11 @@ class AntigravityMigratorApp(tk.Tk):
     def _refresh_gdrive_status_ui(self):
         if self.gdrive.is_authenticated():
             email = self.gdrive.user_email or "Bağlı"
-            self.gdrive_status_lbl.config(text=f"Durum: 🟢 Bağlı ({email})", foreground="#16a34a")
+            self.gdrive_status_lbl.config(text=f"Durum: 🟢 Bağlı ({email})", foreground=self.palette["accent_green"])
             self.btn_gdrive_login.config(state="disabled")
             self.btn_gdrive_logout.config(state="normal")
         else:
-            self.gdrive_status_lbl.config(text="Durum: 🔴 Bağlı Değil", foreground="#dc2626")
+            self.gdrive_status_lbl.config(text="Durum: 🔴 Bağlı Değil", foreground=self.palette["accent_red"])
             self.btn_gdrive_login.config(state="normal")
             self.btn_gdrive_logout.config(state="disabled")
 
@@ -2270,13 +2387,13 @@ class AntigravityMigratorApp(tk.Tk):
             )
             return
         self.btn_gdrive_login.config(state="disabled")
-        self.gdrive_status_lbl.config(text="Durum: ⏳ Tarayıcıda giriş bekleniyor...", foreground="#0284c7")
+        self.gdrive_status_lbl.config(text="Durum: ⏳ Tarayıcıda giriş bekleniyor...", foreground=self.palette["accent_blue"])
         threading.Thread(target=self._gdrive_login_thread, args=(custom_secrets,), daemon=True).start()
 
     def _gdrive_login_thread(self, custom_secrets=""):
         try:
             def _status(msg):
-                self.after(0, lambda m=msg: self.gdrive_status_lbl.config(text=f"Durum: ⏳ {m}", foreground="#0284c7"))
+                self.after(0, lambda m=msg: self.gdrive_status_lbl.config(text=f"Durum: ⏳ {m}", foreground=self.palette["accent_blue"]))
             email = self.gdrive.authenticate(status_cb=_status, client_secrets_path=custom_secrets or None)
             self.after(0, lambda e=email: self._on_gdrive_login_done(e))
         except Exception as e:
