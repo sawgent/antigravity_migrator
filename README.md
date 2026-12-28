@@ -64,11 +64,15 @@ Yeni bilgisayara (özellikle Windows ↔ macOS geçişlerinde) `~/.gemini` klas�
 ### 🍎 macOS (Apple Silicon)
 1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.3.1_macOS_AppleSilicon.dmg` (veya `.zip`) dosyasını indirin.
 2. `.dmg` dosyasını açıp `AntigravityMigrator.app` uygulamasını **Applications** (Uygulamalar) klasörüne sürükleyin.
-3. **İlk Açılış (Gatekeeper):** Uygulama açık kaynaklı olup ad-hoc imzalandığı için ilk açılışta macOS *"açılamıyor / geliştirici doğrulanamadı"* uyarısı gösterirse Terminal'de şu komutu bir kez çalıştırın:
-   ```bash
-   xattr -cr /Applications/AntigravityMigrator.app
-   ```
-   Ardından uygulamayı normal şekilde açabilirsiniz.
+3. **Önemli — İlk Açılışta Zorunlu Adım (macOS Gatekeeper):**
+   - `AntigravityMigrator.app` uygulamasını **Applications** klasörüne attıktan sonra doğrudan açmaya çalışırsanız macOS uygulamayı engelleyip *"hasarlı / güvensiz olabilir, Çöp Sepeti'ne taşı"* veya *"geliştirici doğrulanamadı"* uyarısı gösterir.
+   - **Neden bu uyarı çıkıyor?** Apple'ın Gatekeeper güvenlik sistemi, internetten indirilen tüm dosyalara otomatik olarak bir **karantina (`com.apple.quarantine`)** etiketi ekler ve yıllık ücretli **Apple Developer ID** sertifikası ile noter onayı (Notarization) yapılmamış uygulamaları çalıştırmaz. Antigravity Migrator tamamen ücretsiz ve açık kaynaklı bir proje olduğu için ücretli Apple sertifikası yerine **ad-hoc (yerel)** imzayla paketlenir.
+   - **Çözüm:** Uygulamayı **Applications** klasörüne kopyaladıktan sonra Terminal'de şu komutu **bir kez** çalıştırın:
+     ```bash
+     xattr -cr /Applications/AntigravityMigrator.app
+     ```
+   - **Bu komut ne yapar?** Uygulamanın içeriğini değiştirmez veya sistem güvenliğini kapatmaz; yalnızca macOS'un indirme sırasında bu uygulamaya eklediği karantina etiketini temizler. Bir kez çalıştırdıktan sonra uygulamayı normal şekilde açabilirsiniz.
+   - *(Şeffaflık notu)* Dilerseniz bu depodaki tüm kaynak kodunu inceleyebilir ve `./build_macos.sh` ile uygulamayı kendi Mac'inizde sıfırdan derleyebilirsiniz.
 4. macOS'ta Antigravity verileri `~/.gemini` dizininde bulunur ve program bu yolu otomatik tanır.
 
 ---

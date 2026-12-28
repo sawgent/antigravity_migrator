@@ -205,11 +205,16 @@ jobs:
           - **macOS (Apple Silicon):** \`AntigravityMigrator_${TAG}_macOS_AppleSilicon.dmg\` (veya \`.zip\`)
           - **Windows (x64):** \`AntigravityMigrator_${TAG}_Windows.exe\`
 
-          ### macOS İlk Açılış Notu (Gatekeeper)
-          Uygulama açık kaynaklı olduğu için ad-hoc imzalıdır. İlk açılışta macOS *"açılamıyor / doğrulanamıyor"* uyarısı gösterirse \`AntigravityMigrator.app\` uygulamasını **Applications** klasörüne sürükledikten sonra Terminal'de şu komutu bir kez çalıştırmanız yeterlidir:
-          \`\`\`bash
-          xattr -cr /Applications/AntigravityMigrator.app
-          \`\`\`
+          ### macOS İlk Açılış Notu (Gatekeeper — Zorunlu Adım)
+          \`AntigravityMigrator.app\` uygulamasını **Applications** klasörüne attıktan sonra doğrudan açmaya çalışırsanız macOS uygulamayı engelleyip *"hasarlı / güvensiz olabilir, Çöp Sepeti'ne taşı"* veya *"geliştirici doğrulanamadı"* uyarısı gösterir.
+
+          - **Neden bu uyarı çıkıyor?** Apple'ın Gatekeeper güvenlik sistemi, internetten indirilen dosyalara otomatik olarak bir **karantina (\`com.apple.quarantine\`)** etiketi ekler ve yıllık ücretli **Apple Developer ID** sertifikası ile noter onayı (Notarization) yapılmamış uygulamaları çalıştırmaz. Antigravity Migrator ücretsiz ve açık kaynaklı bir proje olduğu için ücretli Apple sertifikası yerine **ad-hoc (yerel)** imzayla paketlenir.
+          - **Çözüm:** Uygulamayı **Applications** klasörüne kopyaladıktan sonra Terminal'de şu komutu **bir kez** çalıştırın:
+            \`\`\`bash
+            xattr -cr /Applications/AntigravityMigrator.app
+            \`\`\`
+          - **Bu komut ne yapar?** Uygulamanın içeriğini değiştirmez veya sistem güvenliğini kapatmaz; yalnızca macOS'un indirme sırasında bu uygulamaya eklediği karantina etiketini temizler. Bir kez çalıştırdıktan sonra uygulamayı normal şekilde açabilirsiniz.
+          - *(Şeffaflık notu)* Dilerseniz bu depodaki tüm kaynak kodunu inceleyebilir ve \`./build_macos.sh\` ile uygulamayı kendi Mac'inizde sıfırdan derleyebilirsiniz.
 
           ### Öne Çıkan Yenilikler (${TAG})
           - **macOS Koyu Tema (Dark Mode) Desteği:** Dinamik \`systemWindowBackgroundColor\` paleti, native Aqua \`ttk.Button\` ve \`ttk.Checkbutton\` uyumu ile beyaz arka plan ve kutucuk çerçeve sorunları giderildi.
