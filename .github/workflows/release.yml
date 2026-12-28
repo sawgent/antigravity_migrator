@@ -82,7 +82,7 @@ jobs:
             --onedir \
             --noconfirm \
             --name "AntigravityMigrator" \
-            --icon "build/AppIcon.icns" \
+            --icon "${PWD}/build/AppIcon.icns" \
             --osx-bundle-identifier "com.sawgent.antigravitymigrator" \
             --workpath "build/pyi" \
             --specpath "build/pyi" \

@@ -63,7 +63,7 @@ python3 -m PyInstaller \
     --onedir \
     --noconfirm \
     --name "${APP_NAME}" \
-    --icon "build/AppIcon.icns" \
+    --icon "${PWD}/build/AppIcon.icns" \
     --osx-bundle-identifier "com.sawgent.antigravitymigrator" \
     --workpath "build/pyi" \
     --specpath "build/pyi" \
