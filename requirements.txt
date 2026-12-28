@@ -1,4 +1,13 @@
 # Antigravity Migrator Gereksinimleri
 # Arayüz için standart Python Tkinter kütüphanesi kullanılır (Python ile birlikte gelir).
+# Doğrudan Google Drive API v3 entegrasyonu için:
+google-api-python-client>=2.100.0
+google-auth-httplib2>=0.2.0
+google-auth-oauthlib>=1.0.0
+
+# Sistem tepsisi (System Tray) desteği için:
+pystray>=0.19.0
+pillow>=10.0.0
+
 # Uygulamayı tek bir .exe haline getirmek için:
 pyinstaller>=6.0.0

@@ -1,0 +1,25 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# PyInstaller build outputs
+build/
+dist/
+*.spec
+*.exe
+
+# Geçici yedekler ve yerel test klasörleri
+Antigravity_Yedek*
+*.zip
+*.log
+
+# IDE ayarları
+.vscode/
+.idea/
+
+# Ortam değişkenleri ve Google OAuth kimlik dosyaları
+.env
+client_secret*.json
+client_secrets.json
+*token*.json
