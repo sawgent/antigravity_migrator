@@ -1,5 +1,16 @@
 # Değişiklik Geçmişi (Changelog)
 
+## v2.3.2 (2027-01-02)
+- **Proje ve Sistem Filtre Ayrımı (Veri Kaybı Önleme):**
+  - `scratch/` taramasındaki sabit `antigravity-migrator` dışlaması kaldırıldı; artık tüm projeler listede görünür.
+  - Proje klasörlerinde `lib/`, `bin/`, `cache/`, `sandbox/`, `daemon/`, `builtin/` dizinleri ve `Cargo.lock`, `poetry.lock`, `uv.lock`, `yarn.lock`, `composer.lock` gibi kilit dosyaları artık atlanmaz (projelerde yalnızca `__pycache__`, `.pytest_cache`, `.DS_Store` ve `._*` atlanır).
+  - "Ağır geliştirici klasörlerini atla" (`.venv`, `node_modules`, `build`, `dist`, `.git`, vb.) seçeneği artık yalnızca proje klasörlerine uygulanır; `config/node_modules` ve eklentilerin `sidecars/.../dist` dosyaları korunur.
+  - Sistem dizinlerinde (`config`, `brain`, `annotations`, `knowledge`, `media_cas`) `lib/` ve `bin/` klasörleri korunur; yalnızca `cache`, `__pycache__`, `.pytest_cache` ve sistem kilit/WAL dosyaları filtrelenir.
+- **Geri Yükleme Sonrası Proje Yol Doğrulaması:**
+  - `config` geri yüklendiğinde `config/projects/*.json` içindeki `file://` çalışma alanı yolları yerel işletim sistemi yoluna çevrilip kontrol edilir; canlı günlükte ve tamamlanma penceresinde `✓ bulundu` / `⚠ bulunamadı` raporu sunulur.
+- **Kök Talimat Dosyaları ve Medya Deposu Desteği:**
+  - `~/.gemini/` kök dizinindeki `AGENTS.md` / `GEMINI.md` dosyaları (`gemini_root_docs`) ve `~/.gemini/antigravity/media_cas` klasörü (`media_cas`) yerel, ZIP ve Google Drive yedekleme/geri yükleme akışlarına eklendi.
+
 ## v2.3.1 (2026-12-29)
 - **macOS Koyu Tema (Dark Mode) & Doğal Arayüz İyileştirmeleri:**
   - `systemWindowBackgroundColor` üzerinden dinamik macOS Koyu/Açık tema algılama ve uyumlu renk paleti eklendi (beyaz liste arka planları ve okunaksız yazılar giderildi).

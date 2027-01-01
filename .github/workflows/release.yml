@@ -9,7 +9,7 @@ on:
       tag:
         description: "Release tag (ör. v2.3.0)"
         required: true
-        default: "v2.3.1"
+        default: "v2.3.2"
 
 permissions:
   contents: write
@@ -217,8 +217,10 @@ jobs:
           - *(Şeffaflık notu)* Dilerseniz bu depodaki tüm kaynak kodunu inceleyebilir ve \`./build_macos.sh\` ile uygulamayı kendi Mac'inizde sıfırdan derleyebilirsiniz.
 
           ### Öne Çıkan Yenilikler (${TAG})
-          - **macOS Koyu Tema (Dark Mode) Desteği:** Dinamik \`systemWindowBackgroundColor\` paleti, native Aqua \`ttk.Button\` ve \`ttk.Checkbutton\` uyumu ile beyaz arka plan ve kutucuk çerçeve sorunları giderildi.
-          - **Çapraz Platform Destek:** Native \`arm64\` macOS \`.app\`/\`.dmg\`/\`.zip\` ve Windows \`x64\` \`.exe\` paketleri.
+          - **Proje & Sistem Filtre Ayrımı:** \`antigravity-migrator\` sabit dışlaması kaldırıldı. Proje klasörlerinde \`lib/\`, \`bin/\`, \`cache/\`, \`sandbox/\` ve \`Cargo.lock\`/\`poetry.lock\`/\`uv.lock\` gibi dosyalar korunur. Ağır geliştirici klasörlerini atlama seçeneği yalnızca projelere uygulanır; \`config/node_modules\` ve eklenti \`sidecars/.../dist\` dosyaları bozulmaz.
+          - **Proje Yol Doğrulaması:** Geri yükleme sonrasında \`config/projects/*.json\` dosyalarındaki çalışma alanı yolları kontrol edilerek \`✓ bulundu\` / \`⚠ bulunamadı\` raporu sunulur.
+          - **Kök Talimat Dosyaları & Medya Deposu:** \`~/.gemini/\` kökündeki \`AGENTS.md\` / \`GEMINI.md\` dosyaları ve \`antigravity/media_cas\` klasörü yerel, ZIP ve Google Drive yedeklemelerine eklendi.
+          - **macOS Koyu Tema & Çapraz Platform:** Native \`arm64\` macOS \`.app\`/\`.dmg\`/\`.zip\` (dinamik Koyu/Açık tema, native Aqua bileşenleri) ve Windows \`x64\` \`.exe\` paketleri.
           - **Güvenlik:** Yayınlanan paketlerin hiçbirinde gömülü kişisel bilgi veya \`client_secrets.json\` bulunmaz. Google Drive yedekleme için kendi OAuth JSON dosyanızı **Ayarlar & Bulut** sekmesinden seçebilir veya uygulama/EXE yanına bırakabilirsiniz.
 
           Tüm değişiklikler için: \`CHANGELOG.md\`

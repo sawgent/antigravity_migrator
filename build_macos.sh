@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP_VERSION="2.3.1"
+APP_VERSION="2.3.2"
 APP_NAME="AntigravityMigrator"
 OUT_BASE="AntigravityMigrator_v${APP_VERSION}_macOS_AppleSilicon"
 

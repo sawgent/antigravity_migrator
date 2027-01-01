@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(2, 3, 1, 0),
-    prodvers=(2, 3, 1, 0),
+    filevers=(2, 3, 2, 0),
+    prodvers=(2, 3, 2, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -17,11 +17,11 @@ VSVersionInfo(
           [
             StringStruct(u'CompanyName', u'Antigravity Migrator'),
             StringStruct(u'FileDescription', u'Antigravity Proje ve Veri Taşıyıcı'),
-            StringStruct(u'FileVersion', u'2.3.1.0'),
+            StringStruct(u'FileVersion', u'2.3.2.0'),
             StringStruct(u'InternalName', u'AntigravityMigrator'),
-            StringStruct(u'OriginalFilename', u'AntigravityMigrator_v2.3.1.exe'),
+            StringStruct(u'OriginalFilename', u'AntigravityMigrator_v2.3.2.exe'),
             StringStruct(u'ProductName', u'Antigravity Migrator'),
-            StringStruct(u'ProductVersion', u'2.3.1.0')
+            StringStruct(u'ProductVersion', u'2.3.2.0')
           ]
         )
       ]

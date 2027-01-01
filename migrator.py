@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-Antigravity Taşıyıcı (Antigravity Migrator) v2.3.1
+Antigravity Taşıyıcı (Antigravity Migrator) v2.3.2
 Antigravity projelerini, eklentilerini (plugins), becerilerini (skills),
 kurallarını (rules), tekil konuşmaları (conversations & conversation_summaries.db),
-bilgi tabanını (knowledge), notları (annotations) ve artifact'ları (brain):
+bilgi tabanını (knowledge), notları (annotations), medyaları (media_cas),
+kök dokümanları (AGENTS.md / GEMINI.md) ve artifact'ları (brain):
 - Windows ve macOS (Apple Silicon) üzerinde yerel olarak çalışır,
 - Proje <-> Konuşma eşleştirmesiyle gösterir ve tekil konuşma seçimi sunar,
 - Yerel klasöre, tekil ZIP dosyasına veya doğrudan klasör yapısıyla Google Drive'a yedekler,
+- Geri yükleme sonrası config/projects/*.json çalışma alanı yollarını doğrular,
 - Gerçek %0-%100 ilerleme, canlı işlem günlüğü (log), arama/filtreleme ve arka plan
   zamanlanmış bulut yedekleme desteği sunar.
 """
@@ -22,6 +24,7 @@ import tempfile
 import datetime
 import threading
 import subprocess
+from urllib.parse import urlparse, unquote
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
@@ -53,11 +56,13 @@ from db_helpers import (
     merge_conversation_summaries_db
 )
 
-APP_VERSION = "2.3.1"
+APP_VERSION = "2.3.2"
 
-SYSTEM_EXCLUDE_DIRS = {
-    "bin", "builtin", "lib", "daemon", "cache", "sandbox",
+PROJECT_EXCLUDE_DIRS = {
     "__pycache__", ".pytest_cache"
+}
+SYSTEM_EXCLUDE_DIRS = {
+    "cache", "__pycache__", ".pytest_cache"
 }
 HEAVY_DEV_EXCLUDE_DIRS = {
     "node_modules", ".venv", "venv", "env", ".git",
@@ -69,13 +74,80 @@ SYSTEM_EXCLUDE_FILES = {
 }
 
 
-def is_excluded_file(filename):
+def is_excluded_file(filename, exclude_system=True):
     low = filename.lower()
-    if low in SYSTEM_EXCLUDE_FILES or low == ".ds_store" or filename.startswith("._"):
+    if low == ".ds_store" or filename.startswith("._"):
+        return True
+    if not exclude_system:
+        return False
+    if low in SYSTEM_EXCLUDE_FILES:
         return True
     if low.endswith(".db-wal") or low.endswith(".db-shm") or low.endswith(".lock"):
         return True
     return False
+
+
+def file_uri_to_local_path(uri):
+    """file:// URI değerini işletim sistemine uygun yerel yola dönüştürür."""
+    if not uri or not isinstance(uri, str):
+        return ""
+    if not uri.lower().startswith("file://"):
+        return uri
+    parsed = urlparse(uri)
+    raw_path = unquote(parsed.path or "")
+    netloc = unquote(parsed.netloc or "")
+    if netloc and netloc.lower() != "localhost":
+        unc = f"//{netloc}{raw_path}"
+        return unc.replace("/", "\\") if IS_WIN else unc
+    # Windows sürücü harfi (ör. /c:/Dev -> C:\Dev veya c:/Dev)
+    if len(raw_path) >= 3 and raw_path[0] == "/" and raw_path[2] == ":":
+        win_path = raw_path[1:]
+        if IS_WIN:
+            return os.path.normpath(win_path[0].upper() + win_path[1:])
+        return win_path
+    return os.path.normpath(raw_path) if IS_WIN else raw_path
+
+
+def validate_restored_project_paths(dest_gemini):
+    """
+    config/projects/*.json dosyalarındaki projectResources.resources[].folderUri
+    yollarını kontrol eder. Dönüş: [(proje_adı, yerel_yol, var_mı_bool), ...]
+    Eksik olanlar önce, ardından proje adına göre alfabetik sıralanır.
+    """
+    projects_dir = os.path.join(dest_gemini, "config", "projects")
+    if not os.path.isdir(projects_dir):
+        return []
+    seen = set()
+    results = []
+    for entry in sorted(os.listdir(projects_dir)):
+        if not entry.lower().endswith(".json"):
+            continue
+        fp = os.path.join(projects_dir, entry)
+        try:
+            with open(fp, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:
+            continue
+        if not isinstance(data, dict):
+            continue
+        proj_name = (data.get("name") or os.path.splitext(entry)[0]).strip()
+        resources = (data.get("projectResources") or {}).get("resources") or []
+        for res in resources:
+            if not isinstance(res, dict):
+                continue
+            uri = res.get("folderUri") or ""
+            if not uri:
+                continue
+            local_path = file_uri_to_local_path(uri)
+            if not local_path:
+                continue
+            key = (proj_name, local_path.lower() if IS_WIN else local_path)
+            if key in seen:
+                continue
+            seen.add(key)
+            results.append((proj_name, local_path, os.path.exists(local_path)))
+    results.sort(key=lambda x: (x[2], x[0].lower(), x[1].lower()))
+    return results
 
 
 def format_size(size_bytes):
@@ -101,16 +173,16 @@ def format_timestamp(ts):
 def get_dir_stats(path, exclude_system=True, skip_heavy=False):
     total = 0
     latest_mtime = 0.0
+    excl_dirs = SYSTEM_EXCLUDE_DIRS if exclude_system else PROJECT_EXCLUDE_DIRS
     try:
         if os.path.exists(path):
             latest_mtime = os.path.getmtime(path)
         for root, dirs, files in os.walk(path):
-            if exclude_system:
-                dirs[:] = [d for d in dirs if d.lower() not in SYSTEM_EXCLUDE_DIRS]
+            dirs[:] = [d for d in dirs if d.lower() not in excl_dirs]
             if skip_heavy:
                 dirs[:] = [d for d in dirs if d.lower() not in HEAVY_DEV_EXCLUDE_DIRS]
             for f in files:
-                if exclude_system and is_excluded_file(f):
+                if is_excluded_file(f, exclude_system=exclude_system):
                     continue
                 fp = os.path.join(root, f)
                 try:
@@ -134,13 +206,13 @@ def count_copy_files(src, exclude_system=True, skip_heavy=False):
     cnt = 0
     if not os.path.exists(src):
         return 0
+    excl_dirs = SYSTEM_EXCLUDE_DIRS if exclude_system else PROJECT_EXCLUDE_DIRS
     for root, dirs, files in os.walk(src):
-        if exclude_system:
-            dirs[:] = [d for d in dirs if d.lower() not in SYSTEM_EXCLUDE_DIRS]
+        dirs[:] = [d for d in dirs if d.lower() not in excl_dirs]
         if skip_heavy:
             dirs[:] = [d for d in dirs if d.lower() not in HEAVY_DEV_EXCLUDE_DIRS]
         for f in files:
-            if exclude_system and is_excluded_file(f):
+            if is_excluded_file(f, exclude_system=exclude_system):
                 continue
             cnt += 1
     return cnt
@@ -148,9 +220,9 @@ def count_copy_files(src, exclude_system=True, skip_heavy=False):
 
 def safe_copy_tree(src, dst, log_cb=None, progress_cb=None, exclude_system=True, skip_existing=False, skip_heavy=False):
     os.makedirs(dst, exist_ok=True)
+    excl_dirs = SYSTEM_EXCLUDE_DIRS if exclude_system else PROJECT_EXCLUDE_DIRS
     for root, dirs, files in os.walk(src):
-        if exclude_system:
-            dirs[:] = [d for d in dirs if d.lower() not in SYSTEM_EXCLUDE_DIRS]
+        dirs[:] = [d for d in dirs if d.lower() not in excl_dirs]
         if skip_heavy:
             dirs[:] = [d for d in dirs if d.lower() not in HEAVY_DEV_EXCLUDE_DIRS]
         rel_root = os.path.relpath(root, src)
@@ -158,7 +230,7 @@ def safe_copy_tree(src, dst, log_cb=None, progress_cb=None, exclude_system=True,
         os.makedirs(dest_root, exist_ok=True)
 
         for f in files:
-            if exclude_system and is_excluded_file(f):
+            if is_excluded_file(f, exclude_system=exclude_system):
                 continue
             src_file = os.path.join(root, f)
             dest_file = os.path.join(dest_root, f)
@@ -782,6 +854,7 @@ class AntigravityMigratorApp(tk.Tk):
         brain_dir = os.path.join(agy_root, "brain")
         annotations_dir = os.path.join(agy_root, "annotations")
         knowledge_dir = os.path.join(agy_root, "knowledge")
+        media_cas_dir = os.path.join(agy_root, "media_cas")
 
         skip_heavy = self.exp_skip_heavy_var.get()
 
@@ -794,11 +867,11 @@ class AntigravityMigratorApp(tk.Tk):
                 entries = sorted(os.listdir(scratch_dir))
                 loose_files = []
                 for entry in entries:
-                    if entry in ("__pycache__", "antigravity-migrator"):
+                    if entry in ("__pycache__", ".pytest_cache"):
                         continue
                     full_p = os.path.join(scratch_dir, entry)
                     if os.path.isdir(full_p):
-                        p_size, p_mtime = get_dir_stats(full_p, skip_heavy=skip_heavy)
+                        p_size, p_mtime = get_dir_stats(full_p, exclude_system=False, skip_heavy=skip_heavy)
                         project_names.append(entry)
                         project_items.append({
                             "id": f"scratch_{entry}",
@@ -845,7 +918,7 @@ class AntigravityMigratorApp(tk.Tk):
             if os.path.exists(cpath):
                 folder_name = os.path.basename(cpath)
                 project_names.append(folder_name)
-                p_size, p_mtime = get_dir_stats(cpath, skip_heavy=skip_heavy)
+                p_size, p_mtime = get_dir_stats(cpath, exclude_system=False, skip_heavy=skip_heavy)
                 project_items.append({
                     "id": f"custom_{folder_name}",
                     "name": f"📦 [Özel Proje] {folder_name}",
@@ -898,11 +971,11 @@ class AntigravityMigratorApp(tk.Tk):
         system_items = []
 
         if os.path.exists(config_dir):
-            c_size, c_mtime = get_dir_stats(config_dir)
+            c_size, c_mtime = get_dir_stats(config_dir, exclude_system=True, skip_heavy=False)
             system_items.append({
                 "id": "config",
                 "name": "⚙️ Antigravity Yapılandırmaları",
-                "desc": "Özel Eklentiler (Plugins), Beceriler (Skills), Kurallar (Rules), MCP",
+                "desc": "Özel Eklentiler (Plugins), Beceriler (Skills), Kurallar (Rules), MCP, Projeler",
                 "group": "system",
                 "type": "config",
                 "path": config_dir,
@@ -912,8 +985,41 @@ class AntigravityMigratorApp(tk.Tk):
                 "var": tk.BooleanVar(value=True)
             })
 
+        # ~/.gemini kökündeki AGENTS.md / GEMINI.md dosyaları
+        if os.path.exists(gemini_root):
+            root_doc_files = []
+            root_doc_size = 0
+            root_doc_mtime = 0.0
+            try:
+                for entry in sorted(os.listdir(gemini_root)):
+                    if entry.upper() in ("AGENTS.MD", "GEMINI.MD"):
+                        fp = os.path.join(gemini_root, entry)
+                        if os.path.isfile(fp):
+                            st = os.stat(fp)
+                            root_doc_files.append(fp)
+                            root_doc_size += st.st_size
+                            if st.st_mtime > root_doc_mtime:
+                                root_doc_mtime = st.st_mtime
+            except Exception:
+                pass
+            if root_doc_files:
+                names_str = ", ".join(os.path.basename(fp) for fp in root_doc_files)
+                system_items.append({
+                    "id": "gemini_root_docs",
+                    "name": f"📄 Kök Talimat Dosyaları ({names_str})",
+                    "desc": "~/.gemini kök dizinindeki AGENTS.md / GEMINI.md dosyaları",
+                    "group": "system",
+                    "type": "gemini_root_docs",
+                    "files": root_doc_files,
+                    "path": gemini_root,
+                    "size": root_doc_size,
+                    "last_modified": root_doc_mtime,
+                    "deletable": False,
+                    "var": tk.BooleanVar(value=True)
+                })
+
         if os.path.exists(brain_dir):
-            b_size, b_mtime = get_dir_stats(brain_dir)
+            b_size, b_mtime = get_dir_stats(brain_dir, exclude_system=True, skip_heavy=False)
             system_items.append({
                 "id": "brain",
                 "name": "🧠 Üretilen Dokümanlar ve Transkriptler (Brain)",
@@ -928,7 +1034,7 @@ class AntigravityMigratorApp(tk.Tk):
             })
 
         if os.path.exists(annotations_dir):
-            a_size, a_mtime = get_dir_stats(annotations_dir)
+            a_size, a_mtime = get_dir_stats(annotations_dir, exclude_system=True, skip_heavy=False)
             if a_size > 0:
                 system_items.append({
                     "id": "annotations",
@@ -944,7 +1050,7 @@ class AntigravityMigratorApp(tk.Tk):
                 })
 
         if os.path.exists(knowledge_dir):
-            k_size, k_mtime = get_dir_stats(knowledge_dir)
+            k_size, k_mtime = get_dir_stats(knowledge_dir, exclude_system=True, skip_heavy=False)
             if k_size > 0:
                 system_items.append({
                     "id": "knowledge",
@@ -955,6 +1061,22 @@ class AntigravityMigratorApp(tk.Tk):
                     "path": knowledge_dir,
                     "size": k_size,
                     "last_modified": k_mtime,
+                    "deletable": False,
+                    "var": tk.BooleanVar(value=True)
+                })
+
+        if os.path.exists(media_cas_dir):
+            m_size, m_mtime = get_dir_stats(media_cas_dir, exclude_system=True, skip_heavy=False)
+            if m_size > 0:
+                system_items.append({
+                    "id": "media_cas",
+                    "name": "🖼️ Medya Deposu (media_cas)",
+                    "desc": "Konuşmalara eklenen görsel ve medya dosyaları",
+                    "group": "system",
+                    "type": "media_cas",
+                    "path": media_cas_dir,
+                    "size": m_size,
+                    "last_modified": m_mtime,
                     "deletable": False,
                     "var": tk.BooleanVar(value=True)
                 })
@@ -1178,17 +1300,28 @@ class AntigravityMigratorApp(tk.Tk):
             "last_modified": item.get("last_modified", 0)
         }
 
-        if itype in ("config", "brain", "annotations", "knowledge"):
+        if itype in ("config", "brain", "annotations", "knowledge", "media_cas"):
             target_sub = os.path.join(dest_dir, itype)
-            safe_copy_tree(item["path"], target_sub, log_cb=self.log, progress_cb=progress_cb, skip_heavy=skip_heavy)
+            safe_copy_tree(item["path"], target_sub, log_cb=self.log, progress_cb=progress_cb, exclude_system=True, skip_heavy=False)
             base_entry["rel_path"] = itype
+            return base_entry
+
+        elif itype == "gemini_root_docs":
+            target_sub = os.path.join(dest_dir, "gemini_root_docs")
+            os.makedirs(target_sub, exist_ok=True)
+            for fpath in item["files"]:
+                if os.path.isfile(fpath):
+                    shutil.copy2(fpath, os.path.join(target_sub, os.path.basename(fpath)))
+                    if progress_cb:
+                        progress_cb()
+            base_entry["rel_path"] = "gemini_root_docs"
             return base_entry
 
         elif itype == "conversations_pack":
             pack_dir = os.path.join(dest_dir, "conversations_data")
             os.makedirs(pack_dir, exist_ok=True)
             if item.get("conv_path") and os.path.exists(item["conv_path"]):
-                safe_copy_tree(item["conv_path"], os.path.join(pack_dir, "conversations"), log_cb=self.log, progress_cb=progress_cb)
+                safe_copy_tree(item["conv_path"], os.path.join(pack_dir, "conversations"), log_cb=self.log, progress_cb=progress_cb, exclude_system=True, skip_heavy=False)
             if item.get("summaries_path") and os.path.exists(item["summaries_path"]):
                 backup_sqlite_db(item["summaries_path"], os.path.join(pack_dir, "conversation_summaries.db"))
             base_entry["rel_path"] = "conversations_data"
@@ -1196,14 +1329,14 @@ class AntigravityMigratorApp(tk.Tk):
 
         elif itype == "scratch_project":
             target_sub = os.path.join(dest_dir, "projects", item["folder_name"])
-            safe_copy_tree(item["path"], target_sub, log_cb=self.log, progress_cb=progress_cb, skip_heavy=skip_heavy)
+            safe_copy_tree(item["path"], target_sub, log_cb=self.log, progress_cb=progress_cb, exclude_system=False, skip_heavy=skip_heavy)
             base_entry["folder_name"] = item["folder_name"]
             base_entry["rel_path"] = f"projects/{item['folder_name']}"
             return base_entry
 
         elif itype == "custom_project":
             target_sub = os.path.join(dest_dir, "custom_projects", item["folder_name"])
-            safe_copy_tree(item["path"], target_sub, log_cb=self.log, progress_cb=progress_cb, skip_heavy=skip_heavy)
+            safe_copy_tree(item["path"], target_sub, log_cb=self.log, progress_cb=progress_cb, exclude_system=False, skip_heavy=skip_heavy)
             base_entry["folder_name"] = item["folder_name"]
             base_entry["rel_path"] = f"custom_projects/{item['folder_name']}"
             return base_entry
@@ -1298,10 +1431,13 @@ class AntigravityMigratorApp(tk.Tk):
             # Toplam dosya sayısını hesapla (gerçek yüzdelik ilerleme için)
             total_files = len(conv_selected)
             for item in other_selected:
-                if item["type"] == "scratch_loose_files":
+                itype = item["type"]
+                if itype in ("scratch_loose_files", "gemini_root_docs"):
                     total_files += len(item["files"])
+                elif itype in ("scratch_project", "custom_project"):
+                    total_files += count_copy_files(item["path"], exclude_system=False, skip_heavy=skip_heavy)
                 elif item.get("path"):
-                    total_files += count_copy_files(item["path"], skip_heavy=skip_heavy)
+                    total_files += count_copy_files(item["path"], exclude_system=True, skip_heavy=False)
             total_files = max(total_files, 1)
 
             done_counter = [0]
@@ -1813,15 +1949,48 @@ class AntigravityMigratorApp(tk.Tk):
         itype = item_obj.get("type")
         folder_name = item_obj.get("folder_name")
         local_path = None
+        excl_sys = True
         if itype in ("scratch_project", "custom_project") and folder_name:
             local_path = os.path.join(dest_gemini, "antigravity", "scratch", folder_name)
+            excl_sys = False
         elif itype == "config":
             local_path = os.path.join(dest_gemini, "config")
         elif itype == "brain":
             local_path = os.path.join(dest_gemini, "antigravity", "brain")
+        elif itype == "annotations":
+            local_path = os.path.join(dest_gemini, "antigravity", "annotations")
+        elif itype == "knowledge":
+            local_path = os.path.join(dest_gemini, "antigravity", "knowledge")
+        elif itype == "media_cas":
+            local_path = os.path.join(dest_gemini, "antigravity", "media_cas")
+        elif itype == "gemini_root_docs":
+            root_mtimes = []
+            for fn in ("AGENTS.md", "GEMINI.md"):
+                fp = os.path.join(dest_gemini, fn)
+                if os.path.isfile(fp):
+                    try:
+                        root_mtimes.append(os.path.getmtime(fp))
+                    except Exception:
+                        pass
+            if root_mtimes:
+                local_mtime = max(root_mtimes)
+                b_mtime = item_obj.get("last_modified", 0)
+                if b_mtime > local_mtime + 5:
+                    item_obj["compare_note"] = f"🟢 Yedek daha güncel (Yerel: {format_timestamp(local_mtime)})"
+                    item_obj["compare_color"] = self.palette["accent_green"]
+                elif local_mtime > b_mtime + 5:
+                    item_obj["compare_note"] = f"🔴 Yerel daha güncel! (Yerel: {format_timestamp(local_mtime)})"
+                    item_obj["compare_color"] = self.palette["accent_red"]
+                else:
+                    item_obj["compare_note"] = f"🟡 Yerel ile eşit ({format_timestamp(local_mtime)})"
+                    item_obj["compare_color"] = self.palette["accent_muted"]
+            else:
+                item_obj["compare_note"] = "🆕 Bu bilgisayarda yok"
+                item_obj["compare_color"] = self.palette["accent_blue"]
+            return
 
         if local_path and os.path.exists(local_path):
-            _, local_mtime = get_dir_stats(local_path)
+            _, local_mtime = get_dir_stats(local_path, exclude_system=excl_sys, skip_heavy=False)
             b_mtime = item_obj.get("last_modified", 0)
             if b_mtime > local_mtime + 5:
                 item_obj["compare_note"] = f"🟢 Yedek daha güncel (Yerel: {format_timestamp(local_mtime)})"
@@ -1850,6 +2019,7 @@ class AntigravityMigratorApp(tk.Tk):
         project_items = []
         system_items = []
 
+        sys_item_types = ("config", "brain", "conversations_pack", "annotations", "knowledge", "media_cas", "gemini_root_docs")
         if src_path.lower().endswith(".zip") and os.path.isfile(src_path):
             self.import_mode = "zip"
             try:
@@ -1859,7 +2029,7 @@ class AntigravityMigratorApp(tk.Tk):
                         return
                     manifest = json.loads(zf.read("backup_manifest.json").decode("utf-8"))
                     for it in manifest.get("items", []):
-                        group = it.get("group") or ("system" if it.get("type") in ("config", "brain", "conversations_pack", "annotations", "knowledge") else "projects")
+                        group = it.get("group") or ("system" if it.get("type") in sys_item_types else "projects")
                         item_obj = {
                             "id": it.get("id"),
                             "name": it.get("name", it.get("rel_path")),
@@ -1892,8 +2062,8 @@ class AntigravityMigratorApp(tk.Tk):
                     for it in manifest.get("items", []):
                         it_path = os.path.join(src_path, it["rel_path"])
                         if os.path.exists(it_path):
-                            group = it.get("group") or ("system" if it.get("type") in ("config", "brain", "conversations_pack", "annotations", "knowledge") else "projects")
-                            sz, mtime = get_dir_stats(it_path)
+                            group = it.get("group") or ("system" if it.get("type") in sys_item_types else "projects")
+                            sz, mtime = get_dir_stats(it_path, exclude_system=(group != "projects"), skip_heavy=False)
                             item_obj = {
                                 "id": it.get("id"),
                                 "name": it.get("name", os.path.basename(it_path)),
@@ -1923,10 +2093,10 @@ class AntigravityMigratorApp(tk.Tk):
                     if low == "backup_manifest.json" or (low.startswith("antigravitymigrator") and (low.endswith(".exe") or low.endswith(".py") or low.endswith(".app"))):
                         continue
                     if os.path.isdir(full_p):
-                        sz, mtime = get_dir_stats(full_p)
                         low = entry.lower()
-                        sys_types = ("config", "brain", "conversations_data", "annotations", "knowledge")
+                        sys_types = ("config", "brain", "conversations_data", "annotations", "knowledge", "media_cas", "gemini_root_docs")
                         group = "system" if low in sys_types else "projects"
+                        sz, mtime = get_dir_stats(full_p, exclude_system=(group != "projects"), skip_heavy=False)
                         itype = "conversations_pack" if low == "conversations_data" else (low if low in sys_types else "scratch_project")
                         item_obj = {
                             "id": entry,
@@ -1995,8 +2165,9 @@ class AntigravityMigratorApp(tk.Tk):
         project_items = []
         system_items = []
 
+        sys_item_types = ("config", "brain", "conversations_pack", "annotations", "knowledge", "media_cas", "gemini_root_docs")
         for item_id, it in cloud_manifest.get("items", {}).items():
-            group = it.get("group") or ("system" if it.get("type") in ("config", "brain", "conversations_pack", "annotations", "knowledge") else "projects")
+            group = it.get("group") or ("system" if it.get("type") in sys_item_types else "projects")
             item_obj = {
                 "id": item_id,
                 "name": it.get("name", item_id),
@@ -2103,22 +2274,33 @@ class AntigravityMigratorApp(tk.Tk):
         target_summaries_db = os.path.join(agy_dest, "conversation_summaries.db")
         target_annotations = os.path.join(agy_dest, "annotations")
         target_knowledge = os.path.join(agy_dest, "knowledge")
+        target_media_cas = os.path.join(agy_dest, "media_cas")
 
         itype = item.get("type")
         merge_info = None
 
         if itype == "config":
-            safe_copy_tree(source_dir, target_config, log_cb=self.log, progress_cb=progress_cb)
+            safe_copy_tree(source_dir, target_config, log_cb=self.log, progress_cb=progress_cb, exclude_system=True, skip_heavy=False)
         elif itype == "brain":
-            safe_copy_tree(source_dir, target_brain, log_cb=self.log, progress_cb=progress_cb)
+            safe_copy_tree(source_dir, target_brain, log_cb=self.log, progress_cb=progress_cb, exclude_system=True, skip_heavy=False)
         elif itype == "annotations":
-            safe_copy_tree(source_dir, target_annotations, log_cb=self.log, progress_cb=progress_cb)
+            safe_copy_tree(source_dir, target_annotations, log_cb=self.log, progress_cb=progress_cb, exclude_system=True, skip_heavy=False)
         elif itype == "knowledge":
-            safe_copy_tree(source_dir, target_knowledge, log_cb=self.log, progress_cb=progress_cb)
+            safe_copy_tree(source_dir, target_knowledge, log_cb=self.log, progress_cb=progress_cb, exclude_system=True, skip_heavy=False)
+        elif itype == "media_cas":
+            safe_copy_tree(source_dir, target_media_cas, log_cb=self.log, progress_cb=progress_cb, exclude_system=True, skip_heavy=False)
+        elif itype == "gemini_root_docs":
+            os.makedirs(dest_gemini, exist_ok=True)
+            for fn in os.listdir(source_dir):
+                sf = os.path.join(source_dir, fn)
+                if os.path.isfile(sf):
+                    shutil.copy2(sf, os.path.join(dest_gemini, fn))
+                    if progress_cb:
+                        progress_cb()
         elif itype == "conversations_pack":
             src_conv_dir = os.path.join(source_dir, "conversations")
             if os.path.exists(src_conv_dir):
-                safe_copy_tree(src_conv_dir, target_conv, log_cb=self.log, progress_cb=progress_cb, skip_existing=True)
+                safe_copy_tree(src_conv_dir, target_conv, log_cb=self.log, progress_cb=progress_cb, exclude_system=True, skip_existing=True, skip_heavy=False)
             src_sum_db = os.path.join(source_dir, "conversation_summaries.db")
             if os.path.exists(src_sum_db):
                 self._update_imp_status("Konuşma veritabanları SQLite ile birleştiriliyor...")
@@ -2126,7 +2308,7 @@ class AntigravityMigratorApp(tk.Tk):
                 self.log(f"SQLite birleştirme: {merge_info[0]} yeni eklendi, toplam {merge_info[1]} konuşma.")
         elif itype in ("scratch_project", "custom_project"):
             folder_name = item.get("folder_name", os.path.basename(source_dir))
-            safe_copy_tree(source_dir, os.path.join(target_scratch, folder_name), log_cb=self.log, progress_cb=progress_cb)
+            safe_copy_tree(source_dir, os.path.join(target_scratch, folder_name), log_cb=self.log, progress_cb=progress_cb, exclude_system=False, skip_heavy=False)
         elif itype == "scratch_loose_files":
             os.makedirs(target_scratch, exist_ok=True)
             for fn in os.listdir(source_dir):
@@ -2137,7 +2319,7 @@ class AntigravityMigratorApp(tk.Tk):
                         progress_cb()
         else:
             folder_name = os.path.basename(source_dir)
-            safe_copy_tree(source_dir, os.path.join(target_scratch, folder_name), log_cb=self.log, progress_cb=progress_cb)
+            safe_copy_tree(source_dir, os.path.join(target_scratch, folder_name), log_cb=self.log, progress_cb=progress_cb, exclude_system=False, skip_heavy=False)
 
         return merge_info
 
@@ -2196,7 +2378,10 @@ class AntigravityMigratorApp(tk.Tk):
                             merge_info = res
 
             else:
-                total_files = sum(count_copy_files(i["full_path"]) for i in selected_items)
+                total_files = sum(
+                    count_copy_files(i["full_path"], exclude_system=(i.get("group") != "projects"), skip_heavy=False)
+                    for i in selected_items
+                )
                 total_files = max(total_files, 1)
                 done_c = [0]
 
@@ -2211,9 +2396,18 @@ class AntigravityMigratorApp(tk.Tk):
                     if res is not None:
                         merge_info = res
 
+            path_report = None
+            if any(i.get("type") == "config" for i in selected_items):
+                path_report = validate_restored_project_paths(dest_gemini)
+                if path_report:
+                    self.log(f"Proje yol doğrulaması ({len(path_report)} çalışma alanı yolu):")
+                    for p_name, p_local, p_exists in path_report:
+                        mark = "✓ bulundu" if p_exists else "⚠ bulunamadı"
+                        self.log(f"  {mark}: {p_name} -> {p_local}")
+
             elapsed = time.time() - t_start
             self.log(f"İçe aktarma tamamlandı ({elapsed:.1f} sn).")
-            self.after(0, lambda: self._on_import_success(dest_gemini, len(selected_items), merge_info, elapsed))
+            self.after(0, lambda: self._on_import_success(dest_gemini, len(selected_items), merge_info, elapsed, path_report))
 
         except Exception as e:
             err_msg = str(e)
@@ -2226,7 +2420,7 @@ class AntigravityMigratorApp(tk.Tk):
     def _update_imp_status(self, text):
         self.after(0, lambda t=text: self.imp_status_lbl.config(text=t))
 
-    def _on_import_success(self, dest_gemini, count, merge_info=None, elapsed=0):
+    def _on_import_success(self, dest_gemini, count, merge_info=None, elapsed=0, path_report=None):
         self.imp_progress.config(mode="determinate", value=100)
         self.btn_start_import.config(state="normal")
         self.imp_status_lbl.config(text=f"✅ İçe aktarma tamamlandı! ({elapsed:.1f} sn)")
@@ -2236,10 +2430,22 @@ class AntigravityMigratorApp(tk.Tk):
             added, total = merge_info
             merge_msg = f"\n\n💬 Konuşma Veritabanı Birleştirme:\n• Yeni eklenen konuşma: {added}\n• Toplam konuşma sayısı: {total}"
 
+        report_msg = ""
+        if path_report:
+            lines = []
+            for p_name, p_local, p_exists in path_report[:12]:
+                mark = "✓" if p_exists else "⚠"
+                st = "bulundu" if p_exists else "bulunamadı"
+                lines.append(f"• {mark} {p_name} → {p_local} ({st})")
+            if len(path_report) > 12:
+                lines.append(f"• ... (+{len(path_report) - 12} diğer yol işlem günlüğünde)")
+            report_msg = "\n\n📂 Proje Yol Doğrulaması (config/projects):\n" + "\n".join(lines)
+
         msg = (
             f"Harika! Seçtiğiniz {count} öğe ({elapsed:.1f} saniyede) bu bilgisayara aktarıldı.\n\n"
             f"Hedef Dizin: {dest_gemini}"
-            f"{merge_msg}\n\n"
+            f"{merge_msg}"
+            f"{report_msg}\n\n"
             f"Artık Antigravity'yi başlatıp tüm eski ve yeni konuşmalarınızla çalışmalarınıza devam edebilirsiniz!"
         )
         messagebox.showinfo("İçe Aktarma Tamamlandı", msg)

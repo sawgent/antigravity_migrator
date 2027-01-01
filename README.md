@@ -1,6 +1,6 @@
 # 🚀 Antigravity Migrator (Antigravity Taşıyıcı)
 
-[![Version](https://img.shields.io/badge/version-v2.3.1-blue.svg)](https://github.com/sawgent/antigravity_migrator/releases/latest)
+[![Version](https://img.shields.io/badge/version-v2.3.2-blue.svg)](https://github.com/sawgent/antigravity_migrator/releases/latest)
 [![Python Version](https://img.shields.io/badge/python-3.10%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20(Apple%20Silicon)-0078D6.svg)](https://github.com/sawgent/antigravity_migrator/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -24,7 +24,15 @@ Yeni bilgisayara (özellikle Windows ↔ macOS geçişlerinde) `~/.gemini` klas�
 
 ---
 
-## ✨ Öne Çıkan Özellikler (`v2.3.1`)
+## ✨ Öne Çıkan Özellikler (`v2.3.2`)
+
+- **🛡️ Proje & Sistem Filtre Ayrımı:**
+  - Proje klasörlerinde `lib/`, `bin/`, `cache/`, `sandbox/` gibi kaynak dizinleri ve `Cargo.lock`, `poetry.lock`, `uv.lock`, `yarn.lock` gibi kilit dosyaları korunur.
+  - "Ağır geliştirici klasörlerini atla" (`.venv`, `node_modules`, `build`, `dist`, `.git`) yalnızca projelere uygulanır; `config/node_modules` ve eklentilerin `sidecars/.../dist` dosyaları bozulmaz.
+- **📂 Geri Yükleme Sonrası Yol Doğrulaması:**
+  - `config` geri yüklendikten sonra `config/projects/*.json` içindeki çalışma alanı yolları kontrol edilir ve `✓ bulundu` / `⚠ bulunamadı` raporu gösterilir.
+- **📄 Kök `AGENTS.md` / `GEMINI.md` & Medya Deposu (`media_cas`):**
+  - `~/.gemini/` kökündeki `AGENTS.md`/`GEMINI.md` dosyaları ve `antigravity/media_cas` klasörü tüm yedekleme modlarında (Yerel / ZIP / Google Drive) desteklenir.
 
 - **🪟 + 🍎 Çapraz Platform (Windows & macOS Apple Silicon):**
   - Windows `x64` ve macOS `arm64` için yerel arayüz, doğal dosya yöneticisi (`Explorer` / `Finder`), trackpad/mouse kaydırma, sağ tık (`Control-tık`) menüsü ve macOS `.app` otomatik kopyalama/algılama.
@@ -58,11 +66,11 @@ Yeni bilgisayara (özellikle Windows ↔ macOS geçişlerinde) `~/.gemini` klas�
 ## 🖥️ Kurulum ve Kullanım Kılavuzu
 
 ### Windows (x64)
-1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.3.1_Windows.exe` dosyasını indirip çalıştırın.
+1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.3.2_Windows.exe` dosyasını indirip çalıştırın.
 2. Yedeklemek için **Dışa Aktar (Yedekle)**, geri yüklemek için **İçe Aktar (Geri Yükle)** sekmesini kullanın.
 
 ### 🍎 macOS (Apple Silicon)
-1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.3.1_macOS_AppleSilicon.dmg` (veya `.zip`) dosyasını indirin.
+1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.3.2_macOS_AppleSilicon.dmg` (veya `.zip`) dosyasını indirin.
 2. `.dmg` dosyasını açıp `AntigravityMigrator.app` uygulamasını **Applications** (Uygulamalar) klasörüne sürükleyin.
 3. **Önemli — İlk Açılışta Zorunlu Adım (macOS Gatekeeper):**
    - `AntigravityMigrator.app` uygulamasını **Applications** klasörüne attıktan sonra doğrudan açmaya çalışırsanız macOS uygulamayı engelleyip *"hasarlı / güvensiz olabilir, Çöp Sepeti'ne taşı"* veya *"geliştirici doğrulanamadı"* uyarısı gösterir.
