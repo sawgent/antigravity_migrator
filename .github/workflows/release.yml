@@ -9,7 +9,7 @@ on:
       tag:
         description: "Release tag (ör. v2.3.0)"
         required: true
-        default: "v2.4.0"
+        default: "v2.4.1"
 
 permissions:
   contents: write
@@ -224,11 +224,10 @@ jobs:
           - *(Şeffaflık notu)* Dilerseniz bu depodaki tüm kaynak kodunu inceleyebilir ve \`./build_macos.sh\` ile uygulamayı kendi Mac'inizde sıfırdan derleyebilirsiniz.
 
           ### Öne Çıkan Yenilikler (${TAG})
-          - **Git Repolu Projeler İçin Yol Doğrulaması:** \`validate_restored_project_paths()\` artık \`folderUri\` yanında \`gitFolder.folderUri\` alanını da kontrol ederek Git bağlı projeleri doğrulama raporunda gösterir.
-          - **Güvenli \`config/\` Geri Yükleme Koruması:** Hedefte zaten \`config/\` veya kök \`AGENTS.md\`/\`GEMINI.md\` dosyaları varsa **Birleştir (mevcutları koru — önerilen)** veya **Yedekle ve Üzerine Yaz (\`config.bak_<tarih>\`)** seçeneği sunulur.
-          - **Çoklu Boyutlu Özgün Simge:** Windows \`.exe\`, pencere başlığı, görev çubuğu ve sistem tepsisi için \`assets/app_icon.ico\` (\`16–256 px\`) gömüldü; macOS \`.icns\` simgesi aynı tasarımla güncellendi.
-          - **Güvenli Derleme ve \`release/\` Düzeni:** \`build.bat\` ve \`build_macos.sh\` varsayılan olarak gömülü \`client_secrets.json\` olmadan temiz çıktı üretir (kişisel kullanım için \`--embed-secrets\` bayrağı isteğe bağlıdır) ve çıktıları \`release/\` klasörüne kaydeder.
-          - **Kalıcı Proje Hafızası:** \`docs/DECISIONS.md\`, \`docs/TROUBLESHOOTING.md\` ve \`docs/ROADMAP.md\` eklendi.
+          - **Çoklu Çekirdekli Hızlı ZIP Sıkıştırma:** \`zip_directory()\` artık Python \`zlib\` raw-deflate ile çoklu iş parçacığında (maks. 16 çekirdek, 128 MB bellek sınırı) paralel çalışır; \`.mp4\`, \`.apk\`, \`.zip\`, \`.png\`, \`.jpg\` gibi zaten sıkıştırılmış dosyaları \`ZIP_STORED\` olarak kaydederek ciddi hız artışı sağlar ve canlı \`% / MB\` sıkıştırma ilerlemesi gösterir.
+          - **Git Repolu Projeler İçin Yol Doğrulaması:** \`validate_restored_project_paths()\` hem \`folderUri\` hem \`gitFolder.folderUri\` alanlarını kontrol eder.
+          - **Güvenli \`config/\` Geri Yükleme Koruması:** Mevcut \`config/\` veya kök \`AGENTS.md\`/\`GEMINI.md\` varsa **Birleştir** veya **Yedekle ve Üzerine Yaz (\`config.bak_<tarih>\`)** seçeneği sunar.
+          - **Çoklu Boyutlu Simge & \`release/\` Düzeni:** \`assets/app_icon.ico\` (\`16–256 px\`) gömülü, varsayılan olarak \`client_secrets.json\` içermeyen temiz paketler.
 
           Tüm değişiklikler için: \`CHANGELOG.md\`
           EOF

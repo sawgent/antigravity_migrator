@@ -23,3 +23,7 @@
 ## 6. Çoklu Boyutlu Simge ve `release/` Çıktı Yapısı
 - **Karar:** Windows için `16, 24, 32, 48, 64, 256` px boyutlarını içeren `assets/app_icon.ico` dosyası hazırlanır; `.exe`, pencere başlığı, görev çubuğu ve sistem tepsisinde ortak kullanılır. Nihai derleme çıktıları `release/` klasörüne alınır (Git dışında tutulur).
 - **Gerekçe:** Platform uyumlu paketleme, açık/koyu tema okunurluğu ve düzenli sürüm yönetimi.
+
+## 7. Çoklu Çekirdekli Paralel ZIP Sıkıştırma (`ThreadPoolExecutor` + `zlib` + Akıllı `ZIP_STORED`)
+- **Karar:** Ek süreç (`ProcessPoolExecutor`) veya 3. parti bağımlılık yerine CPython `zlib` raw-deflate ve `crc32`'nin GIL'i serbest bırakmasından yararlanan `ThreadPoolExecutor` (maks. 16 iş parçacığı, 128 MB inflight bellek sınırı) kullanılır. Zaten sıkıştırılmış uzantılar (`.mp4`, `.apk`, `.zip`, `.png`, `.jpg` vb.) ve küçülmeyen dosyalar `ZIP_STORED` olarak saklanır; 8 MB üstü dosyalar akışla (`zf.write`) yazılır.
+- **Gerekçe:** PyInstaller tek-EXE ortamında `multiprocessing` spawn maliyeti ve yüksek RAM tüketimi olmadan gerçek çoklu çekirdek hızlanması ve %100 standart ZIP/ZIP64 uyumluluğu sağlamak.

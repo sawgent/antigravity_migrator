@@ -1,5 +1,11 @@
 # Değişiklik Geçmişi (Changelog)
 
+## v2.4.1 (2027-01-02)
+- **Çoklu Çekirdekli Paralel ZIP Sıkıştırma & Canlı İlerleme:**
+  - `zip_directory()` tek iş parçacıklı `ZipFile.write()` yerine CPython `zlib` raw-deflate (GIL serbest) kullanan `ThreadPoolExecutor` (maks. 16 iş parçacığı, 128 MB bellek sınırı) mimarisine geçirildi.
+  - `.mp4`, `.mkv`, `.apk`, `.zip`, `.png`, `.jpg`, `.pdf`, `.exe`, `.3mf` gibi zaten sıkıştırılmış uzantılar ve sıkıştırmayla küçülmeyen dosyalar doğrudan `ZIP_STORED` olarak paketlenir; 8 MB üstü dosyalar düşük RAM için akışla yazılır.
+  - Yerel ZIP yedeklemesi ve Google Drive `brain.zip` / `config.zip` paketlemesi sırasında gerçek `% / MB / dosya` ilerleme çubuğu ile canlı hız/oran günlüğü (`MB/sn`) eklendi.
+
 ## v2.4.0 (2027-01-02)
 - **Git Repolu Projeler İçin Yol Doğrulaması:**
   - `validate_restored_project_paths()` artık `projectResources.resources[].folderUri` yanında `gitFolder.folderUri` alanını da okur; Git deposu bağlı projeler de geri yükleme sonundaki `✓ bulundu` / `⚠ bulunamadı` raporunda gösterilir.

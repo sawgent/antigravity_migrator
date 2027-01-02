@@ -1,6 +1,6 @@
 # 🚀 Antigravity Migrator (Antigravity Taşıyıcı)
 
-[![Version](https://img.shields.io/badge/version-v2.4.0-blue.svg)](https://github.com/sawgent/antigravity_migrator/releases/latest)
+[![Version](https://img.shields.io/badge/version-v2.4.1-blue.svg)](https://github.com/sawgent/antigravity_migrator/releases/latest)
 [![Python Version](https://img.shields.io/badge/python-3.10%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20(Apple%20Silicon)-0078D6.svg)](https://github.com/sawgent/antigravity_migrator/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -24,7 +24,10 @@ Yeni bilgisayara (özellikle Windows ↔ macOS geçişlerinde) `~/.gemini` klas�
 
 ---
 
-## ✨ Öne Çıkan Özellikler (`v2.4.0`)
+## ✨ Öne Çıkan Özellikler (`v2.4.1`)
+
+- **⚡ Çoklu Çekirdekli Hızlı ZIP Sıkıştırma:**
+  - `zlib` raw-deflate ile çoklu iş parçacığında (maks. 16 çekirdek, 128 MB bellek sınırı) paralel arşivleme, zaten sıkıştırılmış dosyalar için akıllı `ZIP_STORED`, 8 MB üstü dosyalar için akışlı yazım ve canlı `% / MB / MB/sn` ilerleme.
 
 - **🛡️ Güvenli `config/` Geri Yükleme Koruması:**
   - Hedefte zaten `config/` veya kök `AGENTS.md`/`GEMINI.md` dosyaları varsa otomatik olarak **Birleştir (mevcutları koru — önerilen)** veya **Yedekle ve Üzerine Yaz (`config.bak_<tarih>`)** seçimi sunulur.
@@ -68,11 +71,11 @@ Yeni bilgisayara (özellikle Windows ↔ macOS geçişlerinde) `~/.gemini` klas�
 ## 🖥️ Kurulum ve Kullanım Kılavuzu
 
 ### Windows (x64)
-1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.4.0_Windows.exe` dosyasını indirip çalıştırın.
+1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.4.1_Windows.exe` dosyasını indirip çalıştırın.
 2. Yedeklemek için **Dışa Aktar (Yedekle)**, geri yüklemek için **İçe Aktar (Geri Yükle)** sekmesini kullanın.
 
 ### 🍎 macOS (Apple Silicon)
-1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.4.0_macOS_AppleSilicon.dmg` (veya `.zip`) dosyasını indirin.
+1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.4.1_macOS_AppleSilicon.dmg` (veya `.zip`) dosyasını indirin.
 2. `.dmg` dosyasını açıp `AntigravityMigrator.app` uygulamasını **Applications** (Uygulamalar) klasörüne sürükleyin.
 3. **Önemli — İlk Açılışta Zorunlu Adım (macOS Gatekeeper):**
    - `AntigravityMigrator.app` uygulamasını **Applications** klasörüne attıktan sonra doğrudan açmaya çalışırsanız macOS uygulamayı engelleyip *"hasarlı / güvensiz olabilir, Çöp Sepeti'ne taşı"* veya *"geliştirici doğrulanamadı"* uyarısı gösterir.
@@ -112,7 +115,7 @@ python3 migrator.py   # Windows'ta: python migrator.py
 
 ### Yerel Paket Derleme
 
-- **Windows (`.exe` → `release/antigravity-migrator-v2.4.0.exe`):** `build.bat` dosyasını çalıştırın.
+- **Windows (`.exe` → `release/antigravity-migrator-v2.4.1.exe`):** `build.bat` dosyasını çalıştırın.
 - **macOS (Apple Silicon `.dmg` / `.zip` → `release/`):**
   ```bash
   chmod +x build_macos.sh

@@ -2,7 +2,7 @@
 setlocal EnableDelayedExpansion
 chcp 65001 >nul
 
-set "APP_VERSION=2.4.0"
+set "APP_VERSION=2.4.1"
 set "OUT_NAME=antigravity-migrator-v%APP_VERSION%"
 set "ROOT=%~dp0"
 if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"

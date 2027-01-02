@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """
-Antigravity Taşıyıcı (Antigravity Migrator) v2.4.0
+Antigravity Taşıyıcı (Antigravity Migrator) v2.4.1
 Antigravity projelerini, eklentilerini (plugins), becerilerini (skills),
 kurallarını (rules), tekil konuşmaları (conversations & conversation_summaries.db),
 bilgi tabanını (knowledge), notları (annotations), medyaları (media_cas),
 kök dokümanları (AGENTS.md / GEMINI.md) ve artifact'ları (brain):
 - Windows ve macOS (Apple Silicon) üzerinde yerel olarak çalışır,
 - Proje <-> Konuşma eşleştirmesiyle gösterir ve tekil konuşma seçimi sunar,
-- Yerel klasöre, tekil ZIP dosyasına veya doğrudan klasör yapısıyla Google Drive'a yedekler,
+- Yerel klasöre, çoklu çekirdekli hızlı ZIP arşivine veya Google Drive'a yedekler,
 - Mevcut config/ geri yüklemesinde birleştirme veya otomatik güvenlik yedeği sunar,
 - Geri yükleme sonrası config/projects/*.json çalışma alanı (Git dahil) yollarını doğrular,
 - Gerçek %0-%100 ilerleme, canlı işlem günlüğü (log), arama/filtreleme ve arka plan
@@ -20,11 +20,13 @@ import json
 import time
 import shutil
 import getpass
+import zlib
 import zipfile
 import tempfile
 import datetime
 import threading
 import subprocess
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from urllib.parse import urlparse, unquote
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
@@ -57,7 +59,18 @@ from db_helpers import (
     merge_conversation_summaries_db
 )
 
-APP_VERSION = "2.4.0"
+APP_VERSION = "2.4.1"
+
+ZIP_STORE_EXTENSIONS = {
+    ".zip", ".apk", ".aab", ".jar", ".war", ".whl", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar", ".zst",
+    ".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".heif", ".avif", ".ico",
+    ".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".flv", ".wmv",
+    ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac",
+    ".pdf", ".woff", ".woff2", ".ttf", ".otf",
+    ".3mf", ".dmg", ".exe", ".dll", ".pyd", ".so", ".dylib",
+}
+ZIP_LARGE_STREAM_THRESHOLD = 8 * 1024 * 1024   # 8 MB üstü doğrudan akışla (düşük RAM)
+ZIP_MAX_INFLIGHT_BYTES = 128 * 1024 * 1024     # Paralel bellek sınırı: 128 MB
 
 PROJECT_EXCLUDE_DIRS = {
     "__pycache__", ".pytest_cache"
@@ -290,14 +303,156 @@ def safe_copy_tree(src, dst, log_cb=None, progress_cb=None, exclude_system=True,
                     log_cb(f"Uyarı: {f} kopyalanamadı ({e})")
 
 
-def zip_directory(src_dir, zip_path):
+def _write_zip_entry_raw(zf, zinfo, comp_bytes, crc, file_size, comp_type):
+    """Önceden sıkıştırılmış (veya ham) veriyi standart ZipFile içine doğrudan yazar."""
+    zinfo.compress_type = comp_type
+    zinfo.CRC = crc & 0xFFFFFFFF
+    zinfo.file_size = file_size
+    zinfo.compress_size = len(comp_bytes)
+    zinfo.header_offset = zf.fp.tell()
+    zinfo._compresslevel = None if comp_type == zipfile.ZIP_STORED else 1
+    force_zip64 = (
+        file_size >= zipfile.ZIP64_LIMIT
+        or len(comp_bytes) >= zipfile.ZIP64_LIMIT
+        or zinfo.header_offset >= zipfile.ZIP64_LIMIT
+    )
+    zf.fp.write(zinfo.FileHeader(zip64=force_zip64))
+    zf.fp.write(comp_bytes)
+    zf.filelist.append(zinfo)
+    zf.NameToInfo[zinfo.filename] = zinfo
+    zf._didModify = True
+    zf.start_dir = zf.fp.tell()
+
+
+def _compress_file_for_zip(abs_f, rel_f, fsize):
+    """
+    Tek dosyayı zlib raw-deflate (GIL serbest) ile sıkıştırır.
+    Zaten sıkıştırılmış uzantılarda veya sıkıştırma kazanç sağlamazsa ZIP_STORED kullanır.
+    """
+    ext = os.path.splitext(abs_f)[1].lower()
+    use_store = (ext in ZIP_STORE_EXTENSIONS) or (fsize < 128)
+    with open(abs_f, "rb") as f:
+        data = f.read()
+    crc = zlib.crc32(data) & 0xFFFFFFFF
+    if use_store:
+        return (abs_f, rel_f, data, crc, len(data), zipfile.ZIP_STORED)
+    co = zlib.compressobj(level=1, method=zlib.DEFLATED, wbits=-15)
+    comp = co.compress(data) + co.flush()
+    if len(comp) >= len(data):
+        return (abs_f, rel_f, data, crc, len(data), zipfile.ZIP_STORED)
+    return (abs_f, rel_f, comp, crc, len(data), zipfile.ZIP_DEFLATED)
+
+
+def zip_directory(src_dir, zip_path, progress_cb=None, log_cb=None):
+    """
+    Çoklu çekirdekli paralel zlib sıkıştırması + zaten sıkıştırılmış dosyalar için
+    akıllı ZIP_STORED kullanarak hızlı, standart uyumlu (ZIP64) arşiv oluşturur.
+    CPython zlib/crc32 GIL'i serbest bıraktığı için ek süreç/bağımlılık gerekmez.
+    """
     os.makedirs(os.path.dirname(os.path.abspath(zip_path)), exist_ok=True)
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as zf:
-        for root, _, files in os.walk(src_dir):
-            for f in files:
-                abs_f = os.path.join(root, f)
-                rel_f = os.path.relpath(abs_f, src_dir)
-                zf.write(abs_f, rel_f)
+    items = []
+    total_bytes = 0
+    for root, _, files in os.walk(src_dir):
+        for fn in files:
+            abs_f = os.path.join(root, fn)
+            rel_f = os.path.relpath(abs_f, src_dir).replace(os.sep, "/")
+            try:
+                fsize = os.path.getsize(abs_f)
+            except Exception:
+                continue
+            items.append((abs_f, rel_f, fsize))
+            total_bytes += fsize
+
+    total_files = len(items)
+    if total_files == 0:
+        with zipfile.ZipFile(zip_path, "w", allowZip64=True):
+            pass
+        return
+
+    workers = max(2, min(os.cpu_count() or 4, 16))
+    max_inflight = workers * 2
+    t0 = time.perf_counter()
+
+    # Küçük/orta dosyaları paralel sıkıştır; büyük dosyaları (>8 MB) düşük RAM için akışla yaz
+    parallel_items = []
+    stream_items = []
+    for it in items:
+        if it[2] > ZIP_LARGE_STREAM_THRESHOLD:
+            stream_items.append(it)
+        else:
+            parallel_items.append(it)
+
+    done_bytes = 0
+    done_files = 0
+    last_cb_time = 0.0
+
+    def _emit_progress(force=False):
+        nonlocal last_cb_time
+        if not progress_cb:
+            return
+        now = time.perf_counter()
+        if force or (now - last_cb_time) >= 0.08 or done_files == total_files:
+            last_cb_time = now
+            progress_cb(done_bytes, max(total_bytes, 1), done_files, total_files)
+
+    _emit_progress(force=True)
+
+    with zipfile.ZipFile(zip_path, "w", allowZip64=True) as zf:
+        if parallel_items:
+            inflight = {}
+            inflight_bytes = 0
+            idx = 0
+            total_p = len(parallel_items)
+            with ThreadPoolExecutor(max_workers=workers) as executor:
+                while idx < total_p or inflight:
+                    while (
+                        idx < total_p
+                        and len(inflight) < max_inflight
+                        and (not inflight or inflight_bytes < ZIP_MAX_INFLIGHT_BYTES)
+                    ):
+                        af, rf, fsz = parallel_items[idx]
+                        idx += 1
+                        fut = executor.submit(_compress_file_for_zip, af, rf, fsz)
+                        inflight[fut] = fsz
+                        inflight_bytes += fsz
+
+                    if not inflight:
+                        break
+
+                    done_futs, _ = wait(inflight.keys(), return_when=FIRST_COMPLETED)
+                    for fut in done_futs:
+                        fsz = inflight.pop(fut)
+                        inflight_bytes -= fsz
+                        af, rf, comp_bytes, crc, real_sz, ctype = fut.result()
+                        zinfo = zipfile.ZipInfo.from_file(af, arcname=rf)
+                        _write_zip_entry_raw(zf, zinfo, comp_bytes, crc, real_sz, ctype)
+                        done_bytes += real_sz
+                        done_files += 1
+                        _emit_progress()
+
+        for af, rf, fsz in stream_items:
+            ext = os.path.splitext(af)[1].lower()
+            ctype = zipfile.ZIP_STORED if ext in ZIP_STORE_EXTENSIONS else zipfile.ZIP_DEFLATED
+            zinfo = zipfile.ZipInfo.from_file(af, arcname=rf)
+            zinfo.compress_type = ctype
+            if ctype == zipfile.ZIP_DEFLATED:
+                zf.write(af, arcname=rf, compress_type=zipfile.ZIP_DEFLATED, compresslevel=1)
+            else:
+                zf.write(af, arcname=rf, compress_type=zipfile.ZIP_STORED)
+            done_bytes += fsz
+            done_files += 1
+            _emit_progress()
+
+    _emit_progress(force=True)
+    if log_cb:
+        elapsed = max(time.perf_counter() - t0, 0.001)
+        out_mb = os.path.getsize(zip_path) / (1024 * 1024)
+        in_mb = total_bytes / (1024 * 1024)
+        ratio = (1.0 - (out_mb / in_mb)) * 100.0 if in_mb > 0 else 0.0
+        log_cb(
+            f"Paralel ZIP ({workers} iş parçacığı): {in_mb:.1f} MB -> {out_mb:.1f} MB "
+            f"(%{ratio:.1f} küçülme, {elapsed:.2f} sn, {in_mb / elapsed:.0f} MB/sn)"
+        )
 
 
 def get_current_username():
@@ -1545,9 +1700,18 @@ class AntigravityMigratorApp(tk.Tk):
                 json.dump(manifest, f, ensure_ascii=False, indent=2)
 
             if compress_zip:
-                self._update_status("Yedek tek bir ZIP dosyasına sıkıştırılıyor...")
+                self._set_exp_progress(0, 100)
                 zip_target = dest_dir if dest_dir.lower().endswith(".zip") else f"{dest_dir}.zip"
-                zip_directory(work_dir, zip_target)
+
+                def _zip_prog(d_bytes, t_bytes, d_files, t_files):
+                    pct = int((d_bytes / t_bytes) * 100) if t_bytes > 0 else 0
+                    self._set_exp_progress(d_bytes, t_bytes)
+                    self._update_status(
+                        f"%{pct} | Paralel sıkıştırılıyor: {d_bytes/(1024*1024):.1f} / {t_bytes/(1024*1024):.1f} MB "
+                        f"({d_files}/{t_files} dosya)..."
+                    )
+
+                zip_directory(work_dir, zip_target, progress_cb=_zip_prog, log_cb=self.log)
                 parent_of_zip = os.path.dirname(os.path.abspath(zip_target))
                 self._copy_self_to_dir(parent_of_zip)
                 final_target = zip_target
@@ -1809,9 +1973,17 @@ class AntigravityMigratorApp(tk.Tk):
                 if item["type"] in ("brain", "config"):
                     zip_filename = f"{item['id']}.zip"
                     zip_path = os.path.join(temp_root, zip_filename)
-                    if not silent:
-                        self._update_status(f"({idx}/{len(items_to_upload)}) {item['name']} hızlı paketleniyor...")
-                    zip_directory(item_stage, zip_path)
+
+                    def _czip_prog(d_bytes, t_bytes, d_files, t_files, i_idx=idx, i_tot=len(items_to_upload), i_nm=item["name"]):
+                        if not silent:
+                            pct = int((d_bytes / t_bytes) * 100) if t_bytes > 0 else 0
+                            self._set_exp_progress(d_bytes, t_bytes)
+                            self._update_status(
+                                f"({i_idx}/{i_tot}) {i_nm} paketleniyor %{pct} "
+                                f"({d_bytes/(1024*1024):.1f} / {t_bytes/(1024*1024):.1f} MB)..."
+                            )
+
+                    zip_directory(item_stage, zip_path, progress_cb=_czip_prog, log_cb=self.log)
                     z_size = max(os.path.getsize(zip_path), 1)
                     z_sent = [0]
 
