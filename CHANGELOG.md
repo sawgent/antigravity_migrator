@@ -1,5 +1,20 @@
 # Değişiklik Geçmişi (Changelog)
 
+## v2.4.0 (2027-01-02)
+- **Git Repolu Projeler İçin Yol Doğrulaması:**
+  - `validate_restored_project_paths()` artık `projectResources.resources[].folderUri` yanında `gitFolder.folderUri` alanını da okur; Git deposu bağlı projeler de geri yükleme sonundaki `✓ bulundu` / `⚠ bulunamadı` raporunda gösterilir.
+- **Güvenli `config/` ve Kök Talimat Geri Yükleme Koruması:**
+  - Hedef bilgisayarda zaten `config/` (ör. `config.json`, `mcp_config.json`, `AGENTS.md`, `outside-of-project.json`) veya kök `AGENTS.md`/`GEMINI.md` dosyaları bulunduğunda kullanıcıya **Birleştir (mevcutları koru — önerilen)** veya **Yedekle ve Üzerine Yaz (`config.bak_<tarih>`)** seçimi sunulur.
+  - Birleştirme modunda eklenen ve korunan dosya sayıları canlı günlüğe ve tamamlanma özetine yazılır.
+- **Özgün Uygulama Simgesi (`assets/app_icon.ico` & macOS `.icns`):**
+  - Açık ve koyu görev çubuğu temalarında okunabilir çoklu boyutlu (`16, 24, 32, 48, 64, 256` px) `assets/app_icon.ico` oluşturuldu; Windows `.exe`, pencere başlığı, görev çubuğu ve sistem tepsisi simgesi olarak bağlandı.
+  - macOS `.icns` simgesi aynı görsel tasarımla güncellendi.
+- **Güvenli Derleme Betikleri & `release/` Klasör Düzeni:**
+  - `build.bat` ve `build_macos.sh` varsayılan olarak `client_secrets.json` gömmeden temiz genel derleme üretir; kişisel kullanım için isteğe bağlı `--embed-secrets` bayrağı ve açık uyarı eklendi.
+  - `build.bat` içindeki `--specpath "build"` göreli yol hatası `%~dp0` mutlak yollarıyla düzeltildi; nihai çıktılar `release/` klasörüne (`release/antigravity-migrator-v2.4.0.exe` ve macOS paketleri) yönlendirildi ve `release/` `.gitignore` içine eklendi.
+- **Kalıcı Proje Hafızası:**
+  - `docs/DECISIONS.md`, `docs/TROUBLESHOOTING.md` ve `docs/ROADMAP.md` eklendi.
+
 ## v2.3.2 (2027-01-02)
 - **Proje ve Sistem Filtre Ayrımı (Veri Kaybı Önleme):**
   - `scratch/` taramasındaki sabit `antigravity-migrator` dışlaması kaldırıldı; artık tüm projeler listede görünür.

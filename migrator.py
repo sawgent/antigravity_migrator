@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Antigravity Taşıyıcı (Antigravity Migrator) v2.3.2
+Antigravity Taşıyıcı (Antigravity Migrator) v2.4.0
 Antigravity projelerini, eklentilerini (plugins), becerilerini (skills),
 kurallarını (rules), tekil konuşmaları (conversations & conversation_summaries.db),
 bilgi tabanını (knowledge), notları (annotations), medyaları (media_cas),
@@ -8,7 +8,8 @@ kök dokümanları (AGENTS.md / GEMINI.md) ve artifact'ları (brain):
 - Windows ve macOS (Apple Silicon) üzerinde yerel olarak çalışır,
 - Proje <-> Konuşma eşleştirmesiyle gösterir ve tekil konuşma seçimi sunar,
 - Yerel klasöre, tekil ZIP dosyasına veya doğrudan klasör yapısıyla Google Drive'a yedekler,
-- Geri yükleme sonrası config/projects/*.json çalışma alanı yollarını doğrular,
+- Mevcut config/ geri yüklemesinde birleştirme veya otomatik güvenlik yedeği sunar,
+- Geri yükleme sonrası config/projects/*.json çalışma alanı (Git dahil) yollarını doğrular,
 - Gerçek %0-%100 ilerleme, canlı işlem günlüğü (log), arama/filtreleme ve arka plan
   zamanlanmış bulut yedekleme desteği sunar.
 """
@@ -41,7 +42,7 @@ try:
 except Exception:
     pystray = None
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageTk
 
 from gdrive_sync import (
     GoogleDriveManager,
@@ -56,7 +57,7 @@ from db_helpers import (
     merge_conversation_summaries_db
 )
 
-APP_VERSION = "2.3.2"
+APP_VERSION = "2.4.0"
 
 PROJECT_EXCLUDE_DIRS = {
     "__pycache__", ".pytest_cache"
@@ -108,10 +109,26 @@ def file_uri_to_local_path(uri):
     return os.path.normpath(raw_path) if IS_WIN else raw_path
 
 
+def get_app_icon_path():
+    """Bundled veya yerel assets/app_icon.ico yolunu döndürür."""
+    candidates = []
+    if getattr(sys, "frozen", False):
+        if hasattr(sys, "_MEIPASS"):
+            candidates.append(os.path.join(sys._MEIPASS, "assets", "app_icon.ico"))
+        candidates.append(os.path.join(get_app_base_dir(), "assets", "app_icon.ico"))
+    src_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates.append(os.path.join(src_dir, "assets", "app_icon.ico"))
+    for p in candidates:
+        if os.path.isfile(p):
+            return p
+    return ""
+
+
 def validate_restored_project_paths(dest_gemini):
     """
-    config/projects/*.json dosyalarındaki projectResources.resources[].folderUri
-    yollarını kontrol eder. Dönüş: [(proje_adı, yerel_yol, var_mı_bool), ...]
+    config/projects/*.json dosyalarındaki projectResources.resources[]
+    altında hem folderUri hem de gitFolder.folderUri yollarını kontrol eder.
+    Dönüş: [(proje_adı, yerel_yol, var_mı_bool), ...]
     Eksik olanlar önce, ardından proje adına göre alfabetik sıralanır.
     """
     projects_dir = os.path.join(dest_gemini, "config", "projects")
@@ -136,6 +153,8 @@ def validate_restored_project_paths(dest_gemini):
             if not isinstance(res, dict):
                 continue
             uri = res.get("folderUri") or ""
+            if not uri and isinstance(res.get("gitFolder"), dict):
+                uri = res["gitFolder"].get("folderUri") or ""
             if not uri:
                 continue
             local_path = file_uri_to_local_path(uri)
@@ -148,6 +167,23 @@ def validate_restored_project_paths(dest_gemini):
             results.append((proj_name, local_path, os.path.exists(local_path)))
     results.sort(key=lambda x: (x[2], x[0].lower(), x[1].lower()))
     return results
+
+
+def backup_existing_path(target_path, ts=None):
+    """Mevcut dosya veya klasörün tarih damgalı güvenlik yedeğini oluşturur."""
+    if not os.path.exists(target_path):
+        return ""
+    stamp = ts or datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    bak_path = f"{target_path}.bak_{stamp}"
+    counter = 1
+    while os.path.exists(bak_path):
+        bak_path = f"{target_path}.bak_{stamp}_{counter}"
+        counter += 1
+    if os.path.isdir(target_path):
+        shutil.copytree(target_path, bak_path, symlinks=True)
+    else:
+        shutil.copy2(target_path, bak_path)
+    return bak_path
 
 
 def format_size(size_bytes):
@@ -218,7 +254,7 @@ def count_copy_files(src, exclude_system=True, skip_heavy=False):
     return cnt
 
 
-def safe_copy_tree(src, dst, log_cb=None, progress_cb=None, exclude_system=True, skip_existing=False, skip_heavy=False):
+def safe_copy_tree(src, dst, log_cb=None, progress_cb=None, exclude_system=True, skip_existing=False, skip_heavy=False, stats_out=None):
     os.makedirs(dst, exist_ok=True)
     excl_dirs = SYSTEM_EXCLUDE_DIRS if exclude_system else PROJECT_EXCLUDE_DIRS
     for root, dirs, files in os.walk(src):
@@ -235,6 +271,8 @@ def safe_copy_tree(src, dst, log_cb=None, progress_cb=None, exclude_system=True,
             src_file = os.path.join(root, f)
             dest_file = os.path.join(dest_root, f)
             if skip_existing and os.path.exists(dest_file):
+                if stats_out is not None:
+                    stats_out["skipped"] = stats_out.get("skipped", 0) + 1
                 if progress_cb:
                     progress_cb()
                 continue
@@ -243,6 +281,8 @@ def safe_copy_tree(src, dst, log_cb=None, progress_cb=None, exclude_system=True,
                     backup_sqlite_db(src_file, dest_file)
                 else:
                     shutil.copy2(src_file, dest_file)
+                if stats_out is not None:
+                    stats_out["copied"] = stats_out.get("copied", 0) + 1
                 if progress_cb:
                     progress_cb()
             except Exception as e:
@@ -303,10 +343,18 @@ def is_antigravity_running():
 
 
 def create_tray_icon_image():
+    ico_path = get_app_icon_path()
+    if ico_path:
+        try:
+            with Image.open(ico_path) as im:
+                return im.convert("RGBA").resize((64, 64), Image.LANCZOS)
+        except Exception:
+            pass
     img = Image.new("RGBA", (64, 64), (15, 23, 42, 255))
     draw = ImageDraw.Draw(img)
-    draw.rounded_rectangle([4, 4, 60, 60], radius=12, fill=(30, 64, 175, 255))
+    draw.rounded_rectangle([4, 4, 60, 60], radius=12, fill=(30, 64, 175, 255), outline=(96, 165, 250, 255), width=2)
     draw.polygon([(32, 14), (18, 46), (26, 46), (32, 30), (38, 46), (46, 46)], fill=(255, 255, 255, 255))
+    draw.polygon([(23, 38), (37, 38), (37, 34), (44, 40), (37, 46), (37, 42), (23, 42)], fill=(56, 189, 248, 255))
     return img
 
 
@@ -316,6 +364,7 @@ class AntigravityMigratorApp(tk.Tk):
         self.title(f"Antigravity Proje ve Veri Taşıyıcı v{APP_VERSION}")
         self.geometry("980x800")
         self.minsize(860, 660)
+        self._apply_window_icon()
 
         self.default_user_home = os.path.expanduser("~")
         self.default_gemini_path = os.path.join(self.default_user_home, ".gemini")
@@ -361,6 +410,21 @@ class AntigravityMigratorApp(tk.Tk):
         self._start_auto_backup_scheduler()
 
         self.after(350, self.check_auto_detect_backup)
+
+    def _apply_window_icon(self):
+        self._icon_photo = None
+        ico_path = get_app_icon_path()
+        if IS_WIN and ico_path:
+            try:
+                self.iconbitmap(default=ico_path)
+            except Exception:
+                pass
+        try:
+            tray_img = create_tray_icon_image()
+            self._icon_photo = ImageTk.PhotoImage(tray_img)
+            self.iconphoto(True, self._icon_photo)
+        except Exception:
+            pass
 
     # =========================================================================
     # AYARLAR YÖNETİMİ
@@ -2090,7 +2154,7 @@ class AntigravityMigratorApp(tk.Tk):
                 for entry in os.listdir(src_path):
                     full_p = os.path.join(src_path, entry)
                     low = entry.lower()
-                    if low == "backup_manifest.json" or (low.startswith("antigravitymigrator") and (low.endswith(".exe") or low.endswith(".py") or low.endswith(".app"))):
+                    if low == "backup_manifest.json" or ((low.startswith("antigravitymigrator") or low.startswith("antigravity-migrator")) and (low.endswith(".exe") or low.endswith(".py") or low.endswith(".app"))):
                         continue
                     if os.path.isdir(full_p):
                         low = entry.lower()
@@ -2259,13 +2323,39 @@ class AntigravityMigratorApp(tk.Tk):
             if not ans:
                 return
 
+        config_restore_mode = "overwrite"
+        has_config = any(i.get("type") == "config" for i in selected_items)
+        has_root_docs = any(i.get("type") == "gemini_root_docs" for i in selected_items)
+        target_config_dir = os.path.join(dest_gemini, "config")
+        existing_config = has_config and os.path.isdir(target_config_dir) and any(os.scandir(target_config_dir))
+        existing_root_docs = has_root_docs and any(
+            os.path.isfile(os.path.join(dest_gemini, fn)) for fn in ("AGENTS.md", "GEMINI.md")
+        )
+        if existing_config or existing_root_docs:
+            ans = messagebox.askyesnocancel(
+                "Mevcut Yapılandırma Bulundu",
+                "Hedef bilgisayarda zaten mevcut yapılandırma dosyaları (config/ ve/veya AGENTS.md / GEMINI.md) var.\n\n"
+                "config.json, mcp_config.json, AGENTS.md ve outside-of-project.json gibi aynı adlı dosyaların "
+                "üzerine yazılmasını nasıl yönetmek istersiniz?\n\n"
+                "• EVET (Birleştir — Önerilen): Mevcut dosyalar korunur; yalnızca yeni dosyalar (yeni projeler, eklentiler, beceriler) eklenir.\n"
+                "• HAYIR (Yedekle ve Üzerine Yaz): Önce mevcut config/ için tarih damgalı güvenlik yedeği (config.bak_<tarih>) alınır, ardından yedekteki dosyalar üzerine yazılır.\n"
+                "• İPTAL: İçe aktarmadan vazgeç."
+            )
+            if ans is None:
+                return
+            config_restore_mode = "merge" if ans else "backup_overwrite"
+
         self.btn_start_import.config(state="disabled")
         self.imp_progress.config(mode="determinate", value=0)
         self.imp_status_lbl.config(text="İçe aktarma başlatılıyor...")
 
-        threading.Thread(target=self._run_import_thread, args=(selected_items, dest_gemini), daemon=True).start()
+        threading.Thread(
+            target=self._run_import_thread,
+            args=(selected_items, dest_gemini, config_restore_mode),
+            daemon=True
+        ).start()
 
-    def _restore_from_extracted_dir(self, item, source_dir, dest_gemini, progress_cb=None):
+    def _restore_from_extracted_dir(self, item, source_dir, dest_gemini, progress_cb=None, config_restore_mode="overwrite", config_summary=None):
         agy_dest = os.path.join(dest_gemini, "antigravity")
         target_scratch = os.path.join(agy_dest, "scratch")
         target_brain = os.path.join(agy_dest, "brain")
@@ -2280,7 +2370,20 @@ class AntigravityMigratorApp(tk.Tk):
         merge_info = None
 
         if itype == "config":
-            safe_copy_tree(source_dir, target_config, log_cb=self.log, progress_cb=progress_cb, exclude_system=True, skip_heavy=False)
+            if config_restore_mode == "merge":
+                stats = {"copied": 0, "skipped": 0}
+                safe_copy_tree(source_dir, target_config, log_cb=self.log, progress_cb=progress_cb, exclude_system=True, skip_existing=True, skip_heavy=False, stats_out=stats)
+                self.log(f"config birleştirme: {stats['copied']} yeni dosya eklendi, {stats['skipped']} mevcut dosya korundu.")
+                if config_summary is not None:
+                    config_summary.append(f"config/ birleştirildi: {stats['copied']} yeni eklendi, {stats['skipped']} mevcut korundu")
+            else:
+                if config_restore_mode == "backup_overwrite" and os.path.isdir(target_config):
+                    bak_path = backup_existing_path(target_config)
+                    if bak_path:
+                        self.log(f"Mevcut config/ yedeği alındı: {bak_path}")
+                        if config_summary is not None:
+                            config_summary.append(f"Mevcut config/ yedeği: {os.path.basename(bak_path)}")
+                safe_copy_tree(source_dir, target_config, log_cb=self.log, progress_cb=progress_cb, exclude_system=True, skip_existing=False, skip_heavy=False)
         elif itype == "brain":
             safe_copy_tree(source_dir, target_brain, log_cb=self.log, progress_cb=progress_cb, exclude_system=True, skip_heavy=False)
         elif itype == "annotations":
@@ -2291,12 +2394,27 @@ class AntigravityMigratorApp(tk.Tk):
             safe_copy_tree(source_dir, target_media_cas, log_cb=self.log, progress_cb=progress_cb, exclude_system=True, skip_heavy=False)
         elif itype == "gemini_root_docs":
             os.makedirs(dest_gemini, exist_ok=True)
+            copied_d = 0
+            skipped_d = 0
             for fn in os.listdir(source_dir):
                 sf = os.path.join(source_dir, fn)
+                df = os.path.join(dest_gemini, fn)
                 if os.path.isfile(sf):
-                    shutil.copy2(sf, os.path.join(dest_gemini, fn))
+                    if config_restore_mode == "merge" and os.path.exists(df):
+                        skipped_d += 1
+                    else:
+                        if config_restore_mode == "backup_overwrite" and os.path.isfile(df):
+                            bak_doc = backup_existing_path(df)
+                            if bak_doc:
+                                self.log(f"Mevcut {fn} yedeği alındı: {bak_doc}")
+                                if config_summary is not None:
+                                    config_summary.append(f"Mevcut {fn} yedeği: {os.path.basename(bak_doc)}")
+                        shutil.copy2(sf, df)
+                        copied_d += 1
                     if progress_cb:
                         progress_cb()
+            if config_restore_mode == "merge" and config_summary is not None:
+                config_summary.append(f"Kök talimatlar: {copied_d} yeni eklendi, {skipped_d} mevcut korundu")
         elif itype == "conversations_pack":
             src_conv_dir = os.path.join(source_dir, "conversations")
             if os.path.exists(src_conv_dir):
@@ -2323,12 +2441,13 @@ class AntigravityMigratorApp(tk.Tk):
 
         return merge_info
 
-    def _run_import_thread(self, selected_items, dest_gemini):
+    def _run_import_thread(self, selected_items, dest_gemini, config_restore_mode="overwrite"):
         temp_extract = None
         t_start = time.time()
         try:
             merge_info = None
-            self.log(f"İçe aktarma başladı ({len(selected_items)} öğe, mod: {self.import_mode})...")
+            config_summary = []
+            self.log(f"İçe aktarma başladı ({len(selected_items)} öğe, mod: {self.import_mode}, config: {config_restore_mode})...")
 
             if self.import_mode == "zip":
                 zip_path = self.imp_src_var.get().strip()
@@ -2342,7 +2461,10 @@ class AntigravityMigratorApp(tk.Tk):
                     self._update_imp_status(f"Aktarılıyor ({idx}/{len(selected_items)}): {item['name']}...")
                     rel_dir = os.path.join(temp_extract, item["rel_path"].replace("/", os.sep))
                     if os.path.exists(rel_dir):
-                        res = self._restore_from_extracted_dir(item, rel_dir, dest_gemini)
+                        res = self._restore_from_extracted_dir(
+                            item, rel_dir, dest_gemini,
+                            config_restore_mode=config_restore_mode, config_summary=config_summary
+                        )
                         if res is not None:
                             merge_info = res
 
@@ -2373,7 +2495,10 @@ class AntigravityMigratorApp(tk.Tk):
 
                     self._update_imp_status(f"Sisteme aktarılıyor ({idx}/{len(selected_items)}): {item['name']}...")
                     if os.path.exists(src_folder):
-                        res = self._restore_from_extracted_dir(item, src_folder, dest_gemini)
+                        res = self._restore_from_extracted_dir(
+                            item, src_folder, dest_gemini,
+                            config_restore_mode=config_restore_mode, config_summary=config_summary
+                        )
                         if res is not None:
                             merge_info = res
 
@@ -2392,7 +2517,10 @@ class AntigravityMigratorApp(tk.Tk):
                 for idx, item in enumerate(selected_items, 1):
                     pct = int((done_c[0] / total_files) * 100)
                     self._update_imp_status(f"%{pct} | Aktarılıyor ({idx}/{len(selected_items)}): {item['name']}...")
-                    res = self._restore_from_extracted_dir(item, item["full_path"], dest_gemini, progress_cb=_step)
+                    res = self._restore_from_extracted_dir(
+                        item, item["full_path"], dest_gemini, progress_cb=_step,
+                        config_restore_mode=config_restore_mode, config_summary=config_summary
+                    )
                     if res is not None:
                         merge_info = res
 
@@ -2407,7 +2535,7 @@ class AntigravityMigratorApp(tk.Tk):
 
             elapsed = time.time() - t_start
             self.log(f"İçe aktarma tamamlandı ({elapsed:.1f} sn).")
-            self.after(0, lambda: self._on_import_success(dest_gemini, len(selected_items), merge_info, elapsed, path_report))
+            self.after(0, lambda: self._on_import_success(dest_gemini, len(selected_items), merge_info, elapsed, path_report, config_summary))
 
         except Exception as e:
             err_msg = str(e)
@@ -2420,7 +2548,7 @@ class AntigravityMigratorApp(tk.Tk):
     def _update_imp_status(self, text):
         self.after(0, lambda t=text: self.imp_status_lbl.config(text=t))
 
-    def _on_import_success(self, dest_gemini, count, merge_info=None, elapsed=0, path_report=None):
+    def _on_import_success(self, dest_gemini, count, merge_info=None, elapsed=0, path_report=None, config_summary=None):
         self.imp_progress.config(mode="determinate", value=100)
         self.btn_start_import.config(state="normal")
         self.imp_status_lbl.config(text=f"✅ İçe aktarma tamamlandı! ({elapsed:.1f} sn)")
@@ -2429,6 +2557,10 @@ class AntigravityMigratorApp(tk.Tk):
         if merge_info is not None:
             added, total = merge_info
             merge_msg = f"\n\n💬 Konuşma Veritabanı Birleştirme:\n• Yeni eklenen konuşma: {added}\n• Toplam konuşma sayısı: {total}"
+
+        cfg_msg = ""
+        if config_summary:
+            cfg_msg = "\n\n⚙️ Yapılandırma (config) Koruması:\n" + "\n".join(f"• {ln}" for ln in config_summary)
 
         report_msg = ""
         if path_report:
@@ -2445,6 +2577,7 @@ class AntigravityMigratorApp(tk.Tk):
             f"Harika! Seçtiğiniz {count} öğe ({elapsed:.1f} saniyede) bu bilgisayara aktarıldı.\n\n"
             f"Hedef Dizin: {dest_gemini}"
             f"{merge_msg}"
+            f"{cfg_msg}"
             f"{report_msg}\n\n"
             f"Artık Antigravity'yi başlatıp tüm eski ve yeni konuşmalarınızla çalışmalarınıza devam edebilirsiniz!"
         )

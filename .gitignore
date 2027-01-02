@@ -3,9 +3,10 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# PyInstaller build outputs
+# PyInstaller build outputs & local releases
 build/
 dist/
+release/
 *.spec
 *.exe
 *.dmg

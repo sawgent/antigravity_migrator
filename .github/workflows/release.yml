@@ -9,7 +9,7 @@ on:
       tag:
         description: "Release tag (ör. v2.3.0)"
         required: true
-        default: "v2.3.2"
+        default: "v2.4.0"
 
 permissions:
   contents: write
@@ -61,11 +61,15 @@ jobs:
 
           base = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
           draw = ImageDraw.Draw(base)
-          draw.rounded_rectangle([64, 64, 960, 960], radius=220, fill=(15, 23, 42, 255))
-          draw.rounded_rectangle([120, 120, 904, 904], radius=180, fill=(30, 64, 175, 255))
+          draw.rounded_rectangle([40, 40, 984, 984], radius=220, fill=(15, 23, 42, 255))
+          draw.rounded_rectangle([96, 96, 928, 928], radius=176, fill=(30, 64, 175, 255), outline=(96, 165, 250, 255), width=20)
           draw.polygon(
-              [(512, 224), (288, 768), (416, 768), (512, 500), (608, 768), (736, 768)],
+              [(512, 210), (264, 770), (402, 770), (512, 492), (622, 770), (760, 770)],
               fill=(255, 255, 255, 255),
+          )
+          draw.polygon(
+              [(370, 610), (595, 610), (595, 560), (710, 648), (595, 736), (595, 686), (370, 686)],
+              fill=(56, 189, 248, 255),
           )
 
           for sz in (16, 32, 128, 256, 512):
@@ -83,6 +87,7 @@ jobs:
             --noconfirm \
             --name "AntigravityMigrator" \
             --icon "${PWD}/build/AppIcon.icns" \
+            --add-data "${PWD}/assets/app_icon.ico:assets" \
             --osx-bundle-identifier "com.sawgent.antigravitymigrator" \
             --workpath "build/pyi" \
             --specpath "build/pyi" \
@@ -153,7 +158,9 @@ jobs:
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
           $name = "AntigravityMigrator_${tag}_Windows"
-          pyinstaller --onefile --noconsole --name $name --version-file "version_info.txt" migrator.py
+          $ico = (Resolve-Path "assets\app_icon.ico").Path
+          $ver = (Resolve-Path "version_info.txt").Path
+          pyinstaller --onefile --noconsole --name $name --icon "$ico" --add-data "$ico;assets" --version-file "$ver" migrator.py
           Get-Item "dist\$name.exe" | Select-Object Name, Length
 
       - name: Upload Windows artifact
@@ -217,11 +224,11 @@ jobs:
           - *(Şeffaflık notu)* Dilerseniz bu depodaki tüm kaynak kodunu inceleyebilir ve \`./build_macos.sh\` ile uygulamayı kendi Mac'inizde sıfırdan derleyebilirsiniz.
 
           ### Öne Çıkan Yenilikler (${TAG})
-          - **Proje & Sistem Filtre Ayrımı:** \`antigravity-migrator\` sabit dışlaması kaldırıldı. Proje klasörlerinde \`lib/\`, \`bin/\`, \`cache/\`, \`sandbox/\` ve \`Cargo.lock\`/\`poetry.lock\`/\`uv.lock\` gibi dosyalar korunur. Ağır geliştirici klasörlerini atlama seçeneği yalnızca projelere uygulanır; \`config/node_modules\` ve eklenti \`sidecars/.../dist\` dosyaları bozulmaz.
-          - **Proje Yol Doğrulaması:** Geri yükleme sonrasında \`config/projects/*.json\` dosyalarındaki çalışma alanı yolları kontrol edilerek \`✓ bulundu\` / \`⚠ bulunamadı\` raporu sunulur.
-          - **Kök Talimat Dosyaları & Medya Deposu:** \`~/.gemini/\` kökündeki \`AGENTS.md\` / \`GEMINI.md\` dosyaları ve \`antigravity/media_cas\` klasörü yerel, ZIP ve Google Drive yedeklemelerine eklendi.
-          - **macOS Koyu Tema & Çapraz Platform:** Native \`arm64\` macOS \`.app\`/\`.dmg\`/\`.zip\` (dinamik Koyu/Açık tema, native Aqua bileşenleri) ve Windows \`x64\` \`.exe\` paketleri.
-          - **Güvenlik:** Yayınlanan paketlerin hiçbirinde gömülü kişisel bilgi veya \`client_secrets.json\` bulunmaz. Google Drive yedekleme için kendi OAuth JSON dosyanızı **Ayarlar & Bulut** sekmesinden seçebilir veya uygulama/EXE yanına bırakabilirsiniz.
+          - **Git Repolu Projeler İçin Yol Doğrulaması:** \`validate_restored_project_paths()\` artık \`folderUri\` yanında \`gitFolder.folderUri\` alanını da kontrol ederek Git bağlı projeleri doğrulama raporunda gösterir.
+          - **Güvenli \`config/\` Geri Yükleme Koruması:** Hedefte zaten \`config/\` veya kök \`AGENTS.md\`/\`GEMINI.md\` dosyaları varsa **Birleştir (mevcutları koru — önerilen)** veya **Yedekle ve Üzerine Yaz (\`config.bak_<tarih>\`)** seçeneği sunulur.
+          - **Çoklu Boyutlu Özgün Simge:** Windows \`.exe\`, pencere başlığı, görev çubuğu ve sistem tepsisi için \`assets/app_icon.ico\` (\`16–256 px\`) gömüldü; macOS \`.icns\` simgesi aynı tasarımla güncellendi.
+          - **Güvenli Derleme ve \`release/\` Düzeni:** \`build.bat\` ve \`build_macos.sh\` varsayılan olarak gömülü \`client_secrets.json\` olmadan temiz çıktı üretir (kişisel kullanım için \`--embed-secrets\` bayrağı isteğe bağlıdır) ve çıktıları \`release/\` klasörüne kaydeder.
+          - **Kalıcı Proje Hafızası:** \`docs/DECISIONS.md\`, \`docs/TROUBLESHOOTING.md\` ve \`docs/ROADMAP.md\` eklendi.
 
           Tüm değişiklikler için: \`CHANGELOG.md\`
           EOF

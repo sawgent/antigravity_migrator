@@ -1,6 +1,6 @@
 # 🚀 Antigravity Migrator (Antigravity Taşıyıcı)
 
-[![Version](https://img.shields.io/badge/version-v2.3.2-blue.svg)](https://github.com/sawgent/antigravity_migrator/releases/latest)
+[![Version](https://img.shields.io/badge/version-v2.4.0-blue.svg)](https://github.com/sawgent/antigravity_migrator/releases/latest)
 [![Python Version](https://img.shields.io/badge/python-3.10%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20(Apple%20Silicon)-0078D6.svg)](https://github.com/sawgent/antigravity_migrator/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -24,13 +24,15 @@ Yeni bilgisayara (özellikle Windows ↔ macOS geçişlerinde) `~/.gemini` klas�
 
 ---
 
-## ✨ Öne Çıkan Özellikler (`v2.3.2`)
+## ✨ Öne Çıkan Özellikler (`v2.4.0`)
 
-- **🛡️ Proje & Sistem Filtre Ayrımı:**
+- **🛡️ Güvenli `config/` Geri Yükleme Koruması:**
+  - Hedefte zaten `config/` veya kök `AGENTS.md`/`GEMINI.md` dosyaları varsa otomatik olarak **Birleştir (mevcutları koru — önerilen)** veya **Yedekle ve Üzerine Yaz (`config.bak_<tarih>`)** seçimi sunulur.
+- **📂 Git Destekli Proje Yol Doğrulaması:**
+  - `config` geri yüklendikten sonra `config/projects/*.json` içindeki hem `folderUri` hem de `gitFolder.folderUri` yolları kontrol edilir ve `✓ bulundu` / `⚠ bulunamadı` raporu gösterilir.
+- **🎯 Proje & Sistem Filtre Ayrımı:**
   - Proje klasörlerinde `lib/`, `bin/`, `cache/`, `sandbox/` gibi kaynak dizinleri ve `Cargo.lock`, `poetry.lock`, `uv.lock`, `yarn.lock` gibi kilit dosyaları korunur.
   - "Ağır geliştirici klasörlerini atla" (`.venv`, `node_modules`, `build`, `dist`, `.git`) yalnızca projelere uygulanır; `config/node_modules` ve eklentilerin `sidecars/.../dist` dosyaları bozulmaz.
-- **📂 Geri Yükleme Sonrası Yol Doğrulaması:**
-  - `config` geri yüklendikten sonra `config/projects/*.json` içindeki çalışma alanı yolları kontrol edilir ve `✓ bulundu` / `⚠ bulunamadı` raporu gösterilir.
 - **📄 Kök `AGENTS.md` / `GEMINI.md` & Medya Deposu (`media_cas`):**
   - `~/.gemini/` kökündeki `AGENTS.md`/`GEMINI.md` dosyaları ve `antigravity/media_cas` klasörü tüm yedekleme modlarında (Yerel / ZIP / Google Drive) desteklenir.
 
@@ -66,11 +68,11 @@ Yeni bilgisayara (özellikle Windows ↔ macOS geçişlerinde) `~/.gemini` klas�
 ## 🖥️ Kurulum ve Kullanım Kılavuzu
 
 ### Windows (x64)
-1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.3.2_Windows.exe` dosyasını indirip çalıştırın.
+1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.4.0_Windows.exe` dosyasını indirip çalıştırın.
 2. Yedeklemek için **Dışa Aktar (Yedekle)**, geri yüklemek için **İçe Aktar (Geri Yükle)** sekmesini kullanın.
 
 ### 🍎 macOS (Apple Silicon)
-1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.3.2_macOS_AppleSilicon.dmg` (veya `.zip`) dosyasını indirin.
+1. [**Releases**](https://github.com/sawgent/antigravity_migrator/releases/latest) sayfasından `AntigravityMigrator_v2.4.0_macOS_AppleSilicon.dmg` (veya `.zip`) dosyasını indirin.
 2. `.dmg` dosyasını açıp `AntigravityMigrator.app` uygulamasını **Applications** (Uygulamalar) klasörüne sürükleyin.
 3. **Önemli — İlk Açılışta Zorunlu Adım (macOS Gatekeeper):**
    - `AntigravityMigrator.app` uygulamasını **Applications** klasörüne attıktan sonra doğrudan açmaya çalışırsanız macOS uygulamayı engelleyip *"hasarlı / güvensiz olabilir, Çöp Sepeti'ne taşı"* veya *"geliştirici doğrulanamadı"* uyarısı gösterir.
@@ -110,14 +112,14 @@ python3 migrator.py   # Windows'ta: python migrator.py
 
 ### Yerel Paket Derleme
 
-- **Windows (`.exe`):** `build.bat` dosyasını çalıştırın.
-- **macOS (Apple Silicon `.app`, `.dmg`, `.zip`):**
+- **Windows (`.exe` → `release/antigravity-migrator-v2.4.0.exe`):** `build.bat` dosyasını çalıştırın.
+- **macOS (Apple Silicon `.dmg` / `.zip` → `release/`):**
   ```bash
   chmod +x build_macos.sh
   ./build_macos.sh
   ```
 
-*(Kendi yerel derlemenize Google Drive kimliğinizi gömmek isterseniz `client_secrets.json` dosyasını proje köküne koyup betiği çalıştırmanız yeterlidir; `.gitignore` bu dosyanın Git'e gönderilmesini engeller.)*
+*(Varsayılan derlemeler güvenliğiniz için `client_secrets.json` gömmez. Kendi yerel kişisel derlemenize gömmek isterseniz `client_secrets.json` dosyasını proje köküne koyup `build.bat --embed-secrets` veya `./build_macos.sh --embed-secrets` çalıştırabilirsiniz; `.gitignore` bu dosyayı Git'ten hariç tutar. Gömülü olmayan sürümde de dosyayı `.exe`/`.app` yanına veya `~/.gemini/client_secrets.json` konumuna bırakmak yeterlidir.)*
 
 ---
 
@@ -128,6 +130,12 @@ antigravity_migrator/
 ├── .github/
 │   └── workflows/
 │       └── release.yml  # Otomatik Windows + macOS Apple Silicon Release iş akışı
+├── assets/
+│   └── app_icon.ico     # Çoklu boyutlu Windows uygulama / tepsi simgesi (16–256 px)
+├── docs/
+│   ├── DECISIONS.md     # Mimari ve teknik kararlar
+│   ├── TROUBLESHOOTING.md # Bilinen sorunlar ve kök neden çözümleri
+│   └── ROADMAP.md       # Kısıtlar ve gelecek iyileştirmeler
 ├── migrator.py          # Çapraz platform Tkinter arayüzü ve yedekleme/geri yükleme motoru
 ├── db_helpers.py        # SQLite yedekleme, filtreleme, birleştirme ve proje-konuşma eşleştirme
 ├── gdrive_sync.py       # Paralel ve MD5 artımlı Google Drive API v3 modülü
